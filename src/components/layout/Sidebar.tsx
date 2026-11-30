@@ -24,7 +24,6 @@ import {
   Navigation,
   Layout,
   Shield,
-  ShieldQuestion,
   Server,
   CreditCard,
   DollarSign,
@@ -52,13 +51,6 @@ import {
   Clock,
   LayoutDashboard,
   Bot,
-  ListChecks,
-  Brain,
-  History,
-  Flag,
-  Plug,
-  ClipboardCheck,
-  Store,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useAuthStore } from '../../store/authStore';
@@ -243,19 +235,6 @@ export const navigation: NavigationItem[] = [
     name: 'SEO Agent',
     href: '/seo-agent',
     icon: Bot,
-    children: [
-      { name: 'Dashboard', href: '/seo-agent', icon: LayoutDashboard },
-      { name: 'Issues', href: '/seo-agent/issues', icon: ListChecks },
-      { name: 'Strategy', href: '/seo-agent/strategy', icon: Brain },
-      { name: 'Strategy review', href: '/seo-agent/strategy-review', icon: ShieldQuestion },
-      { name: 'Merchant', href: '/seo-agent/merchant', icon: Store },
-      { name: 'Proposals', href: '/seo-agent/proposals', icon: ClipboardCheck },
-      { name: 'Changes', href: '/seo-agent/changes', icon: History },
-      { name: 'Cohorts & gates', href: '/seo-agent/cohorts', icon: Flag },
-      { name: 'Integrations', href: '/seo-agent/integrations', icon: Plug },
-      { name: 'Settings', href: '/seo-agent/settings', icon: Settings },
-      { name: 'Guide', href: '/seo-agent/docs', icon: BookOpen },
-    ],
   },
 
   // System

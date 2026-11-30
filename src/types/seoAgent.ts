@@ -208,6 +208,25 @@ export interface SeoProposal {
   created_at: string;
   current_values?: Record<string, unknown>;
   entity_url?: string | null;
+  product_name?: string;
+  product_facts?: Record<string, string>;
+  internal_link?: { target_name: string; target_path: string; anchor: string };
+  book_evidence?: BookEvidencePacket;
+}
+
+export type SeoTaskOwner = 'product' | 'technical' | 'merchant' | 'waiting';
+export interface SeoManagerTask {
+  id: number; product_id: number | null; product_name: string;
+  title: string; why: string; action: string; owner: SeoTaskOwner;
+  source: string; destinations: string[]; last_checked: string | null;
+  priority: string; edit_path: string | null; detail_path: string;
+}
+export interface SeoWorkspace {
+  tasks: SeoManagerTask[]; counts: Record<SeoTaskOwner, number>;
+  total: number; page: number; last_page: number; pending_reviews: number;
+  checks: Record<'merchant' | 'website' | 'search', { status: string; created_at: string } | null>;
+  refresh: { status: string; updated_at: string; merchant_connected?: boolean } | null;
+  results: { resolved: number; waiting_verification: number; needs_review: number; last_search_date: string | null };
 }
 
 export interface SeoProtectedEntity {
@@ -539,6 +558,12 @@ export interface SeoCohortMeasurement {
   control: SeoCohortSideTotals;
   net_effect: number;
   verdict: 'improved' | 'neutral' | 'worse' | 'insufficient_data';
+  verdict_corrected?: 'improved' | 'neutral' | 'worse' | 'insufficient_data';
+  measurement_note?: string;
+  organic_outcome?: {
+    treated: { available: boolean; reason: string | null; orders: number; revenue: number };
+    note: string;
+  };
   sufficient_volume: boolean;
   minimum_volume_impressions: number;
   effect_threshold: number;
@@ -628,3 +653,5 @@ export interface ApiResponse<T> {
   message: string | null;
   data: T;
 }
+
+export interface BookEvidencePacket { verified: boolean; source_type?: string; source_url?: string | null; source_excerpt?: string; reason?: string | null; verified_at?: string | null; }

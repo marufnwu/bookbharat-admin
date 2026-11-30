@@ -48,9 +48,16 @@ export function useSeoAutoFill(): SeoAutoFillResult {
       } else if (name) {
         metaTitle = `${name} | BookBharat`;
       }
-      if (metaTitle.length > 60) {
-        metaTitle = metaTitle.substring(0, 57) + '...';
-      }
+      // Do NOT truncate.
+      //
+      // This used to cut at 57 chars and append '...'. Measured against the
+      // live catalogue, that truncated 87% of auto-filled titles and pushed 31
+      // groups into title collision (116 products), because the removed tail is
+      // exactly the part that distinguishes one book from another. Google
+      // documents repeated/boilerplate <title> text as a defect and states
+      // there is no length limit on a title — truncation bought nothing and
+      // cost uniqueness. See
+      // docs/research/2026-11-29-admin-seo-workflow-ergonomics-primary-research.md §4.2
 
       // Meta description: "Buy Name by Author. First sentence. Available in Format at BookBharat." (max 160)
       let metaDescription = '';

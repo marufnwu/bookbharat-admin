@@ -1,3 +1,4 @@
+import { WorkspaceToolLayout } from './pages/SeoAgent/WorkspaceLayout';
 import React from "react";
 import {
   BrowserRouter as Router,
@@ -35,6 +36,11 @@ import GrowthDashboard from "./pages/Growth/Dashboard";
 import GrowthFindings from "./pages/Growth/Findings";
 import GrowthExperiments from "./pages/Growth/Experiments";
 import SeoAgentDashboard from "./pages/SeoAgent/Dashboard";
+import SeoManagerTasks from "./pages/SeoAgent/Tasks";
+import SeoManagerReview from "./pages/SeoAgent/Review";
+import SeoManagerResults from "./pages/SeoAgent/Results";
+import SeoManagerAdvanced from "./pages/SeoAgent/Advanced";
+import SeoTaskDetails from "./pages/SeoAgent/TaskDetails";
 import SeoAgentIssues from "./pages/SeoAgent/Issues";
 import SeoAgentStrategy from "./pages/SeoAgent/Strategy";
 import SeoAgentStrategyReview from "./pages/SeoAgent/StrategyReview";
@@ -311,17 +317,24 @@ const App: React.FC = () => {
               <Route path="growth/experiments" element={<RequireSeoAgentAccess><GrowthExperiments /></RequireSeoAgentAccess>} />
 
               {/* AI SEO Agent control plane */}
-              <Route path="seo-agent" element={<RequireSeoAgentAccess><SeoAgentDashboard /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/issues" element={<RequireSeoAgentAccess><SeoAgentIssues /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/strategy" element={<RequireSeoAgentAccess><SeoAgentStrategy /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/strategy-review" element={<RequireSeoAgentAccess><SeoAgentStrategyReview /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/docs" element={<RequireSeoAgentAccess><SeoAgentDocs /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/merchant" element={<RequireSeoAgentAccess><SeoAgentMerchant /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/proposals" element={<RequireSeoAgentAccess><SeoAgentProposals /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/changes" element={<RequireSeoAgentAccess><SeoAgentChanges /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/cohorts" element={<RequireSeoAgentAccess><SeoAgentCohorts /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/integrations" element={<RequireSeoAgentAccess><SeoAgentIntegrations /></RequireSeoAgentAccess>} />
-              <Route path="seo-agent/settings" element={<RequireSeoAgentAccess><SeoAgentSettings /></RequireSeoAgentAccess>} />
+              <Route path="seo-agent" element={<RequireSeoAgentAccess><SeoManagerTasks /></RequireSeoAgentAccess>} />
+              <Route path="seo-agent/review" element={<RequireSeoAgentAccess><SeoManagerReview /></RequireSeoAgentAccess>} />
+              <Route path="seo-agent/tasks/:id" element={<RequireSeoAgentAccess><SeoTaskDetails /></RequireSeoAgentAccess>} />
+              <Route path="seo-agent/results" element={<RequireSeoAgentAccess><SeoManagerResults /></RequireSeoAgentAccess>} />
+              <Route path="seo-agent/advanced" element={<RequireSeoAgentAccess><SeoManagerAdvanced /></RequireSeoAgentAccess>} />
+              <Route element={<RequireSeoAgentAccess><WorkspaceToolLayout /></RequireSeoAgentAccess>}>
+                <Route path="seo-agent/advanced/dashboard" element={<SeoAgentDashboard />} />
+                <Route path="seo-agent/issues" element={<SeoAgentIssues />} />
+                <Route path="seo-agent/strategy" element={<SeoAgentStrategy />} />
+                <Route path="seo-agent/strategy-review" element={<SeoAgentStrategyReview />} />
+                <Route path="seo-agent/docs" element={<SeoAgentDocs />} />
+                <Route path="seo-agent/merchant" element={<SeoAgentMerchant />} />
+                <Route path="seo-agent/proposals" element={<SeoAgentProposals />} />
+                <Route path="seo-agent/changes" element={<SeoAgentChanges />} />
+                <Route path="seo-agent/cohorts" element={<SeoAgentCohorts />} />
+                <Route path="seo-agent/integrations" element={<SeoAgentIntegrations />} />
+                <Route path="seo-agent/settings" element={<SeoAgentSettings />} />
+              </Route>
 
               {/* Legacy Settings Pages */}
               <Route path="settings/site" element={<SiteSettings />} />

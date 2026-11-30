@@ -50,13 +50,20 @@ export const Header: React.FC<HeaderProps> = ({
     const pathParts = location.pathname.split('/').filter(Boolean);
     const items: BreadcrumbItem[] = [];
 
+    const seoLabels: Record<string, string> = {
+      '/seo-agent': 'SEO Agent',
+      '/seo-agent/review': 'Drafts',
+      '/seo-agent/advanced': 'Tools',
+      '/seo-agent/advanced/dashboard': 'Technical dashboard',
+    };
+
     pathParts.forEach((part, index) => {
-      const name = part
+      const path = '/' + pathParts.slice(0, index + 1).join('/');
+      const name = seoLabels[path] || part
         .split('-')
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join(' ');
-      const href = '/' + pathParts.slice(0, index + 1).join('/');
-      items.push({ name, href });
+      items.push({ name, href: path === '/seo-agent/tasks' ? '/seo-agent' : path });
     });
 
     return items;

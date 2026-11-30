@@ -19,14 +19,18 @@ import {
   ShoppingBagIcon,
   CalendarIcon,
   CurrencyRupeeIcon,
+  MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline';
 import { productsApi, bundleVariantsApi } from '../../api';
 import { formatWeight } from '../../utils/weight';
 import { Button, Badge, LoadingSpinner } from '../../components';
 import { useNotificationStore } from '../../store/notificationStore';
 import { format } from 'date-fns';
-import { Product, ProductBundleVariant } from '../../types';
+import { Product, ProductBundleVariant, ProductImage } from '../../types';
 import { getFullImageUrl } from '../../utils/imageUrl';
+import SeoAdvisoryPanel from '../../components/products/SeoAdvisoryPanel';
+import SeoPreviewPanel from '../../components/products/SeoPreviewPanel';
+import { buildSeoTitleIndex, checkProductSeo } from '../../utils/seoAdvisories';
 
 const ProductDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -46,6 +50,41 @@ const ProductDetail: React.FC = () => {
     queryFn: () => bundleVariantsApi.getAll(Number(id)),
     enabled: !!id,
   });
+
+  // SEO advisories for this record.
+  //
+  // ProductDetail previously had no SEO view at all: the only place an operator
+  // could see SEO state was the edit form. Built from the same pure checker the
+  // forms use, so the three surfaces cannot disagree.
+  const { data: seoCatalogue } = useQuery({
+    queryKey: ['products', 'seo-title-index'],
+    queryFn: () => productsApi.getProducts({ per_page: 500, sort_by: 'created_at', sort_direction: 'desc' }),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const seoReport = React.useMemo(() => {
+    const current = productResponse?.product;
+    if (!current) return null;
+    const rows = seoCatalogue?.data?.data;
+    const index = Array.isArray(rows) ? buildSeoTitleIndex(rows as any[], id) : null;
+    return checkProductSeo(
+      {
+        name: (current as any).name || '',
+        slug: (current as any).slug || '',
+        description: (current as any).description || '',
+        short_description: (current as any).short_description || '',
+        meta_title: (current as any).meta_title || '',
+        meta_description: (current as any).meta_description || '',
+        meta_keywords: (current as any).meta_keywords || '',
+        focus_keyword: (current as any).focus_keyword || '',
+        isbn: (current as any).isbn || '',
+        canonical_url: (current as any).canonical_url || '',
+        images: current.images || [],
+        imageAltTexts: current.images?.map((image: ProductImage) => image.alt_text || '') || [],
+      },
+      index,
+    );
+  }, [productResponse, seoCatalogue, id]);
 
   const deleteMutation = useMutation({
     mutationFn: () => productsApi.deleteProduct(Number(id)),
@@ -129,6 +168,7 @@ const ProductDetail: React.FC = () => {
     { id: 'analytics', name: 'Analytics', icon: ChartBarIcon },
     { id: 'reviews', name: 'Reviews', icon: StarIcon },
     { id: 'images', name: 'Images', icon: PhotoIcon },
+    { id: 'seo', name: 'Meta', icon: MagnifyingGlassIcon },
   ];
 
   const StatusBadge = ({ status }: { status: string }) => {
@@ -184,14 +224,14 @@ const ProductDetail: React.FC = () => {
     <div className="space-y-5">
       {/* Header Card */}
       <Card>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Link to="/products" className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
               <ArrowLeftIcon className="h-5 w-5 text-gray-500" />
             </Link>
             <div>
-              <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-bold text-gray-900">{product.name}</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="break-words text-2xl font-bold text-gray-900">{product.name}</h1>
                 <StatusBadge status={product.status} />
                 {product.is_featured && (
                   <Badge variant="warning" size="sm" icon={<StarIcon className="h-3 w-3" />}>
@@ -803,6 +843,43 @@ const ProductDetail: React.FC = () => {
                 <div className="text-center py-16 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200">
                   <PhotoIcon className="h-12 w-12 text-gray-300 mx-auto mb-3" />
                   <p className="text-gray-500">No images uploaded</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SEO TAB */}
+          {activeTab === 'seo' && (
+            <div className="space-y-6">
+              {seoReport ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-semibold text-gray-900">Saved meta details</h2>
+                      <p className="mt-1 text-sm text-gray-600">Review the catalogue information used for this book's search preview.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-sm font-medium">
+                      <Link to={`/products/${id}/edit?tab=seo`} className="rounded border px-3 py-1.5 text-primary-700">Edit meta details</Link>
+                      {product.slug && <a href={`https://bookbharat.com/products/${encodeURIComponent(product.slug)}`} target="_blank"
+                        rel="noopener noreferrer" className="rounded border px-3 py-1.5">Open storefront</a>}
+                    </div>
+                  </div>
+                  <div className="grid gap-5 lg:grid-cols-2">
+                    <SeoAdvisoryPanel findings={seoReport.findings} duplicateCoverage={Array.isArray(seoCatalogue?.data?.data)} readOnly />
+                    <SeoPreviewPanel formData={product} />
+                  </div>
+                  <details className="rounded-lg border p-4">
+                    <summary className="cursor-pointer text-sm font-medium">Saved metadata</summary>
+                    <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                      <div><dt className="font-medium">Meta title</dt><dd className="break-words">{product.meta_title || 'Uses the book title'}</dd></div>
+                      <div><dt className="font-medium">Meta description</dt><dd className="break-words">{product.meta_description || 'Uses book details'}</dd></div>
+                    </dl>
+                  </details>
+                </>
+              ) : (
+                <div className="text-center py-12 text-gray-500">
+                  <MagnifyingGlassIcon className="mx-auto mb-3 h-12 w-12 text-gray-300" />
+                  <p>No SEO data available for this product.</p>
                 </div>
               )}
             </div>

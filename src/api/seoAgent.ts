@@ -31,11 +31,13 @@ import type {
   SeoCohortMeasurement,
   SeoRolloutGates,
   SeoWeeklyReport,
+  SeoWorkspace, BookEvidencePacket,
 } from '../types/seoAgent';
 
 const BASE = '/seo-agent';
 
 export interface SeoAgentListParams {
+  issue_id?: number;
   page?: number;
   per_page?: number;
   status?: string;
@@ -50,6 +52,19 @@ export interface SeoAgentListParams {
 }
 
 export const seoAgentApi = {
+  bookEvidence: async (id: number): Promise<BookEvidencePacket> => (await api.get(`${BASE}/workspace/products/${id}/evidence`)).data.data,
+  saveBookEvidence: async (id: number, payload: { source_type: string; source_url: string; source_excerpt: string; confirmed: boolean }): Promise<BookEvidencePacket> =>
+    (await api.post(`${BASE}/workspace/products/${id}/evidence`, payload)).data.data,
+  preparePilot: async (): Promise<{ id: number; name: string; members: Array<{entity_id: number; url: string; product_name?: string}> } | null> => (await api.post(`${BASE}/workspace/pilot`)).data.data,
+
+  workspace: async (params: { owner?: string; search?: string; page?: number } = {}): Promise<SeoWorkspace> => {
+    const response = await api.get<ApiResponse<SeoWorkspace>>(`${BASE}/workspace`, { params });
+    return response.data.data;
+  },
+  refreshWorkspace: async (product_id?: number) => {
+    const response = await api.post<ApiResponse<SeoWorkspace['refresh']>>(`${BASE}/workspace/refresh`, { product_id });
+    return response.data.data;
+  },
   dashboard: async (): Promise<SeoAgentDashboard> => {
     const response = await api.get<ApiResponse<SeoAgentDashboard>>(`${BASE}/dashboard`);
     return response.data.data;
@@ -359,10 +374,10 @@ export const seoAgentApi = {
     return response.data.data;
   },
 
-  rejectProposal: async (id: number, note: string): Promise<SeoProposal> => {
+  rejectProposal: async (id: number, note: string, feedback_reason = 'other'): Promise<SeoProposal> => {
     const response = await api.post<ApiResponse<SeoProposal>>(
       `${BASE}/proposals/${id}/reject`,
-      { note }
+      { note, feedback_reason }
     );
     return response.data.data;
   },

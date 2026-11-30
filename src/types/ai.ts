@@ -83,8 +83,10 @@ export interface SeoOptimizationInput {
 }
 
 export interface SeoOptimizationOutput {
-  current_score: number;
-  expected_score: number;
+  // current_score / expected_score were removed: they were computed from an
+  // invented /100 rubric (exact title length, keyword substrings, 300+ words)
+  // that Google's own documentation contradicts, and the admin UI no longer
+  // displays them.
   improved_meta_title: string;
   improved_meta_description: string;
   improved_focus_keyword: string;

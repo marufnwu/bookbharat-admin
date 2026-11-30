@@ -337,7 +337,11 @@ const ProviderFormModal: React.FC<{
     api_endpoint: provider?.api_endpoint || '',
     model: provider?.model || '',
     temperature: provider?.configuration?.temperature || 0.7,
-    max_tokens: provider?.configuration?.max_tokens || 2000,
+    max_tokens: provider?.configuration?.max_tokens || 16000,
+    // No timeout used to be configurable, so the provider fell back to 120 s
+    // while the controller allows 300 s. A reasoning model writing a long
+    // description can exceed 120 s, which surfaced as a transport error.
+    timeout: provider?.configuration?.timeout || 180,
     priority: provider?.priority || 1,
     is_enabled: provider?.is_enabled ?? true,
   });
@@ -402,6 +406,7 @@ const ProviderFormModal: React.FC<{
         api_method: formData.api_method,
         temperature: formData.temperature,
         max_tokens: formData.max_tokens,
+        timeout: formData.timeout,
       },
     });
   };
@@ -566,6 +571,24 @@ const ProviderFormModal: React.FC<{
                 onChange={(e) => setFormData({ ...formData, max_tokens: parseInt(e.target.value) })}
                 className="w-full px-3 py-2 border rounded-lg"
               />
+              <p className="mt-1 text-xs text-gray-500">
+                A ceiling, not a reservation — you are billed only for tokens actually generated.
+                Reasoning models spend ~3,700 tokens thinking before any output, so keep this well
+                above that or the model returns an empty response.
+              </p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Timeout (seconds)</label>
+              <input
+                type="number"
+                min="30"
+                value={formData.timeout}
+                onChange={(e) => setFormData({ ...formData, timeout: parseInt(e.target.value) })}
+                className="w-full px-3 py-2 border rounded-lg"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                How long to wait for the model. Long reasoning responses can take over two minutes.
+              </p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>

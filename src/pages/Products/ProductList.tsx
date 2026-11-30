@@ -20,7 +20,7 @@ import { productsApi, categoriesApi, brandsApi } from '../../api';
 import { Table, Button, Input, Badge, LoadingSpinner, Card, CardContent, StatusBadge } from '../../components';
 import { useNotificationStore } from '../../store/notificationStore';
 import { Product, FilterOptions, TableColumn } from '../../types';
-import { computeSeoScore, getSeoScoreColor } from '../../utils/seoScore';
+import { checkProductSeo, topSeverity, type SeoSeverity } from '../../utils/seoAdvisories';
 import { format } from 'date-fns';
 import { getFullImageUrl } from '../../utils/imageUrl';
 
@@ -347,32 +347,62 @@ const ProductList: React.FC = () => {
       title: 'SEO',
       render: (_, record) => {
         const p = record as any;
-        if (!p.focus_keyword) {
+
+        // No catalogue index here on purpose: the list checks this row's own
+        // fields only. Duplicate detection needs the whole catalogue, so it
+        // lives on the edit/create forms where it can be built once.
+        const report = checkProductSeo(
+          {
+            name: p.name || '',
+            slug: p.slug || '',
+            description: p.description || '',
+            short_description: p.short_description || '',
+            meta_title: p.meta_title || '',
+            meta_description: p.meta_description || '',
+            meta_keywords: p.meta_keywords || '',
+            focus_keyword: p.focus_keyword || '',
+            images: p.images || [],
+            isbn: p.isbn || '',
+            canonical_url: p.canonical_url || '',
+          },
+          null,
+        );
+
+        const worst = topSeverity(report);
+
+        if (!worst) {
           return (
-            <span className="text-xs text-gray-400" title="Add SEO fields by editing this product">
-              —
+            <span
+              className="inline-flex items-center rounded-full bg-success-100 px-2 py-0.5 text-2xs font-medium text-success-700"
+              title="No SEO advisories on this record"
+            >
+              OK
             </span>
           );
         }
-        const { score } = computeSeoScore({
-          name: p.name || '',
-          slug: p.slug || '',
-          description: p.description || '',
-          short_description: p.short_description || '',
-          meta_title: p.meta_title || '',
-          meta_description: p.meta_description || '',
-          meta_keywords: p.meta_keywords || '',
-          focus_keyword: p.focus_keyword || '',
-          images: p.images || [],
-        });
-        const color = getSeoScoreColor(score);
+
+        const tone: Record<SeoSeverity, string> = {
+          high: 'bg-error-100 text-error-700',
+          medium: 'bg-warning-100 text-warning-700',
+          info: 'bg-gray-100 text-gray-700',
+        };
+
+        // Counts, not a score: the old pill showed "/100", which implied a
+        // ranking prediction Google does not make.
+        const summary = [
+          report.counts.high ? `${report.counts.high} high` : null,
+          report.counts.medium ? `${report.counts.medium} medium` : null,
+          report.counts.info ? `${report.counts.info} info` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+
         return (
           <span
-            className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold"
-            style={{ backgroundColor: `${color}20`, color }}
-            title={`SEO Score: ${score}/100`}
+            className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium ${tone[worst]}`}
+            title={report.findings.map((f) => f.message).join('\n')}
           >
-            {score}
+            {summary}
           </span>
         );
       },

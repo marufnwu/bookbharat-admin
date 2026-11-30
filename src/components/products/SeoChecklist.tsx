@@ -1,82 +1,78 @@
 import React from 'react';
-import { Check, X, AlertTriangle } from 'lucide-react';
-import { computeSeoScore } from '../../utils/seoScore';
+import { Check, AlertTriangle, AlertCircle, Info } from 'lucide-react';
+import { SeoReport, SeoSeverity, formatCounts } from '../../utils/seoAdvisories';
+import { cn } from '../../utils/cn';
 
 interface SeoChecklistProps {
-  formData: any;
-  images?: any[];
-  existingImages?: any[];
-  imageAltTexts?: string[];
-  format?: string;
+  report: SeoReport;
+  onGoToField?: (fieldId: string) => void;
 }
 
-const FORMAT_TIPS: Record<string, string> = {
-  Paperback: 'For Paperback books, mention page count and binding type in your description. Include "paperback edition" naturally.',
-  Hardcover: 'Emphasize "hardcover edition" and premium quality in your description for better SEO.',
-  Ebook: 'Mention "digital edition", "PDF", "Kindle" in your description. Include file format details.',
-  Audiobook: 'Mention "audiobook", "narrated by", and duration in your description for audio search.',
+const SEVERITY_ICON: Record<SeoSeverity, React.ReactNode> = {
+  high: <AlertTriangle className="h-4 w-4 text-error-600" aria-hidden="true" />,
+  medium: <AlertCircle className="h-4 w-4 text-warning-600" aria-hidden="true" />,
+  info: <Info className="h-4 w-4 text-gray-500" aria-hidden="true" />,
 };
 
-const SeoChecklist: React.FC<SeoChecklistProps> = ({
-  formData,
-  images = [],
-  existingImages = [],
-  imageAltTexts = [],
-  format,
-}) => {
-  const { score, checks } = computeSeoScore({
-    ...formData,
-    images,
-    existingImages,
-    imageAltTexts,
-  });
+const SEVERITY_ROW: Record<SeoSeverity, string> = {
+  high: 'bg-error-50',
+  medium: 'bg-warning-50',
+  info: 'bg-gray-50',
+};
 
-  const passedCount = checks.filter((c) => c.passed).length;
-  const totalCount = checks.length;
-  const formatTip = format ? FORMAT_TIPS[format] : null;
+/**
+ * Severity-ranked advisory list for the SEO tab.
+ *
+ * This was a pass/fail checklist driven by the removed /100 scorer. It now
+ * renders the same findings as `SeoAdvisoryPanel`, grouped so an editor can
+ * work top-down.
+ *
+ * The previous version also carried `FORMAT_TIPS` offering "for better SEO"
+ * advice that no source supports; it has been dropped rather than reworded,
+ * because a format note is not a search rule.
+ */
+const SeoChecklist: React.FC<SeoChecklistProps> = ({ report, onGoToField }) => {
+  const { findings, passed, total } = report;
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-semibold text-gray-900">
-          SEO Checklist ({passedCount}/{totalCount} passed)
-        </h4>
+        <h4 className="text-sm font-semibold text-gray-900">SEO advisories</h4>
+        <span className="text-xs text-gray-500" aria-live="polite">
+          {formatCounts(report)} · {passed}/{total} passed
+        </span>
       </div>
 
-      <div className="space-y-1">
-        {checks.map((check) => (
-          <div
-            key={check.id}
-            className={`flex items-start gap-2 px-3 py-2 rounded-lg text-sm ${
-              check.passed ? 'bg-green-50' : 'bg-red-50'
-            }`}
-          >
-            {check.passed ? (
-              <Check className="h-4 w-4 text-green-600 mt-0.5 flex-shrink-0" />
-            ) : (
-              <X className="h-4 w-4 text-red-500 mt-0.5 flex-shrink-0" />
-            )}
-            <div className="flex-1 min-w-0">
-              <p className={`font-medium ${check.passed ? 'text-green-800' : 'text-red-800'}`}>
-                {check.label}
-              </p>
-              {!check.passed && check.hint && (
-                <p className="text-xs text-red-600 mt-0.5">{check.hint}</p>
-              )}
-              {!check.passed && check.why && (
-                <p className="text-xs text-gray-500 mt-0.5 italic">{check.why}</p>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {formatTip && (
-        <div className="flex items-start gap-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm">
-          <AlertTriangle className="h-4 w-4 text-blue-600 mt-0.5 flex-shrink-0" />
-          <p className="text-blue-800">
-            <span className="font-medium">Format tip:</span> {formatTip}
+      {findings.length === 0 ? (
+        <div className="flex items-start gap-2 rounded-lg bg-success-50 px-3 py-2 text-sm">
+          <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-success-600" aria-hidden="true" />
+          <p className="text-success-800">
+            Nothing obvious is missing. This is not a prediction of where the page will rank.
           </p>
+        </div>
+      ) : (
+        <div className="space-y-1">
+          {findings.map((finding) => (
+            <div
+              key={finding.id}
+              className={cn('flex items-start gap-2 rounded-lg px-3 py-2 text-sm', SEVERITY_ROW[finding.severity])}
+            >
+              <span className="mt-0.5 flex-shrink-0">{SEVERITY_ICON[finding.severity]}</span>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-gray-900">{finding.message}</p>
+                {finding.detail && <p className="mt-0.5 text-xs text-gray-600">{finding.detail}</p>}
+                {onGoToField && (
+                  <button
+                    type="button"
+                    onClick={() => onGoToField(finding.fieldId)}
+                    className="mt-1 text-xs font-medium text-primary-600 underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1"
+                  >
+                    Go to field
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

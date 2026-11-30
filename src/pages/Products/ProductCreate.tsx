@@ -2,23 +2,25 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { productsApi, categoriesApi, publishersApi, authorsApi } from '../../api';
-import { Upload, X, Plus, Save, ArrowLeft, Sparkles, Loader2, Truck, Star, ChevronLeft, ChevronRight, Trash2, Check, Search, Wand2 } from 'lucide-react';
+import { Upload, X, Plus, Save, ArrowLeft, Truck, Star, ChevronLeft, ChevronRight, Trash2, Check, Search } from 'lucide-react';
 import { toast } from '../../utils/toast';
 import RichTextEditor from '../../components/RichTextEditor';
 import BundleVariantManager from '../../components/BundleVariantManager';
-import AiFieldGenerator from '../../components/AiFieldGenerator';
 import { ShippingConfigInput } from '../../components/products/ShippingConfigInput';
-import SeoScoreBar from '../../components/products/SeoScoreBar';
-import SeoScoreAnalyzer from '../../components/products/SeoScoreAnalyzer';
-import SeoChecklist from '../../components/products/SeoChecklist';
-import SeoPreviewPanel from '../../components/products/SeoPreviewPanel';
-import SeoFieldHelp from '../../components/products/SeoFieldHelp';
-import KeywordChips from '../../components/products/KeywordChips';
-import AiSeoSidebar from '../../components/products/AiSeoSidebar';
+import { stripHtml } from '../../utils/storefrontSearchPreview';
+import SeoFieldRecommendation from '../../components/products/SeoFieldRecommendation';
+import ProductSearchEditor from '../../components/products/ProductSearchEditor';
+import { useSeoFieldJump } from '../../hooks/useSeoFieldJump';
+import SeoAdvisoryBar from '../../components/products/SeoAdvisoryBar';
+import AiSeoSidebar, { type DraftField } from '../../components/products/AiSeoSidebar';
 import EntityCombobox from '../../components/products/EntityCombobox';
-import { useSeoAutoFill } from '../../hooks/useSeoAutoFill';
 import { toKg, toGrams } from '../../utils/weight';
 import { isValidSlug, sanitizeSlug, SLUG_ERROR_MESSAGE } from '../../utils/slug';
+import {
+  buildSeoTitleIndex,
+  checkProductSeo,
+  type SeoTitleIndex,
+} from '../../utils/seoAdvisories';
 import {
   Card,
   CardHeader,
@@ -82,14 +84,11 @@ interface ProductForm {
 const ProductCreate: React.FC = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('basic');
-  const [showAiGenerator, setShowAiGenerator] = useState(false);
   const [showPublisherCreate, setShowPublisherCreate] = useState(false);
   const [newPublisherName, setNewPublisherName] = useState('');
   const [publisherSearch, setPublisherSearch] = useState('');
   const [showPublisherDropdown, setShowPublisherDropdown] = useState(false);
-  const [aiGeneratedFields, setAiGeneratedFields] = useState<Set<string>>(new Set());
-  const [showSeoSidebar, setShowSeoSidebar] = useState(false);
-  const { autoFillSeo } = useSeoAutoFill();
+  const [draftField, setDraftField] = useState<DraftField | 'all' | null>(null);
 
   // Read initial tab from URL hash
   useEffect(() => {
@@ -105,6 +104,7 @@ const ProductCreate: React.FC = () => {
     setActiveTab(tabId);
     window.location.hash = tabId;
   };
+  const goToSeoField = useSeoFieldJump(activeTab, handleTabChange);
   const [images, setImages] = useState<File[]>([]);
   const [imagePreview, setImagePreview] = useState<string[]>([]);
   const [imageAltTexts, setImageAltTexts] = useState<string[]>([]);
@@ -174,6 +174,30 @@ const ProductCreate: React.FC = () => {
 
   const authors = authorsResponse?.data?.data || authorsResponse?.data || [];
 
+  // Catalogue index for duplicate detection.
+  //
+  // Built ONCE (memoised by React Query's cache) so that checking every
+  // keystroke is a single Map lookup rather than a scan of 3,333 products.
+  // `meta_title`/`meta_description` are not in the list payload, but `name` is,
+  // and the name is what the index falls back to.
+  const { data: catalogueResponse } = useQuery({
+    queryKey: ['products', 'seo-title-index'],
+    queryFn: () => productsApi.getProducts({ per_page: 500, sort_by: 'created_at', sort_direction: 'desc' }),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const titleIndex: SeoTitleIndex | null = React.useMemo(() => {
+    const rows = catalogueResponse?.data?.data;
+    if (!Array.isArray(rows)) return null;
+    return buildSeoTitleIndex(rows as any[]);
+  }, [catalogueResponse]);
+
+  const seoReport = React.useMemo(
+    () => checkProductSeo({ ...formData, images, imageAltTexts }, titleIndex),
+    [formData, images, imageAltTexts, titleIndex],
+  );
+
+
   const createMutation = useMutation({
     mutationFn: async (data: FormData) => {
       return productsApi.create(data);
@@ -201,7 +225,11 @@ const ProductCreate: React.FC = () => {
 
     // Auto-generate slug from name
     if (name === 'name') {
-      const slug = value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      // Unicode-safe: see utils/slug.ts. The previous ASCII-only class
+      // (`/[^a-z0-9]+/`) turned every Bengali product name into an EMPTY slug —
+      // "বাংলা উপন্যাস" -> "" — which is why the catalogue contains opaque
+      // slugs like `deba-48` instead of readable ones. Verified by execution.
+      const slug = sanitizeSlug(value);
       setFormData(prev => ({ ...prev, slug }));
     }
   };
@@ -213,7 +241,9 @@ const ProductCreate: React.FC = () => {
     setFormData(prev => ({ ...prev, slug: sanitizeSlug(e.target.value) }));
   };
 
+  const [aiOriginFields, setAiOriginFields] = useState<Set<string>>(new Set());
   const handleAiSuggestion = (field: string, value: any) => {
+    setAiOriginFields(prev => new Set([...Array.from(prev), field]));
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
@@ -333,6 +363,12 @@ const ProductCreate: React.FC = () => {
       return;
     }
 
+    if (!stripHtml(formData.description)) {
+      toast.error('Add a book description before saving.');
+      goToSeoField('description');
+      return;
+    }
+
     // Slug backstop (AI suggestions / any path bypassing handleSlugChange)
     if (formData.slug && !isValidSlug(formData.slug)) {
       toast.error(SLUG_ERROR_MESSAGE);
@@ -341,6 +377,8 @@ const ProductCreate: React.FC = () => {
 
     // Create FormData for multipart upload
     const data = new FormData();
+    Array.from(aiOriginFields).filter(field => ['name','description','short_description','meta_title','meta_description','feed_title'].includes(field))
+      .forEach(field => data.append('ai_generated_fields[]', field));
     Object.keys(formData).forEach(key => {
       if (key !== 'images' && key !== 'length' && key !== 'width' && key !== 'height' && key !== 'shipping_config') {
         const value = (formData as any)[key];
@@ -377,7 +415,7 @@ const ProductCreate: React.FC = () => {
     { id: 'pricing', label: 'Pricing & Inventory' },
     { id: 'shipping', label: 'Shipping Configuration' },
     { id: 'images', label: 'Images' },
-    { id: 'seo', label: 'SEO' },
+    { id: 'seo', label: 'Meta' },
   ];
 
   // Note: Bundle Variants tab is not shown on create page
@@ -412,15 +450,6 @@ const ProductCreate: React.FC = () => {
             Back
           </Button>
           <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowSeoSidebar(true)}
-            className="flex items-center gap-1.5"
-          >
-            <Sparkles className="h-4 w-4 text-purple-600" />
-            <span className="hidden sm:inline">AI SEO</span>
-          </Button>
-          <Button
             variant="primary"
             size="sm"
             onClick={handleSubmit}
@@ -436,12 +465,7 @@ const ProductCreate: React.FC = () => {
       <Card>
         {/* Persistent SEO Score Bar */}
         <div className="px-6 pt-4">
-          <SeoScoreBar
-            formData={formData}
-            images={images}
-            imageAltTexts={imageAltTexts}
-            onViewSeo={() => handleTabChange('seo')}
-          />
+          {activeTab !== 'seo' && <SeoAdvisoryBar report={seoReport} onViewSeo={() => handleTabChange('seo')} />}
         </div>
 
         <div className="border-b border-gray-200 overflow-x-auto">
@@ -498,12 +522,13 @@ const ProductCreate: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  name="slug"
+                  name="slug" aria-describedby="seo-field-help-slug"
                   value={formData.slug}
                   onChange={handleSlugChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
                   placeholder="auto-generated-from-name"
                 />
+                  <SeoFieldRecommendation field="slug" report={seoReport} />
               </div>
 
               <div>
@@ -547,116 +572,35 @@ const ProductCreate: React.FC = () => {
                 </select>
               </div>
 
-              {/* Focus Keyword field */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Focus Keyword <SeoFieldHelp field="focus_keyword" />
-                </label>
-                <input
-                  type="text"
-                  name="focus_keyword"
-                  value={formData.focus_keyword || ''}
-                  onChange={handleInputChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="e.g., bangla novel, science fiction book"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  The #1 search term this book should rank for on Google
-                </p>
-              </div>
-
-              {/* SEO Auto-fill Banner */}
-              {formData.name && formData.category_id > 0 && !formData.focus_keyword && (
-                <div className="md:col-span-2">
-                  <div className="flex items-center justify-between p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                    <p className="text-sm text-blue-800">
-                      <Wand2 className="h-4 w-4 inline mr-1" />
-                      SEO fields can be auto-filled from your product info.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const seo = autoFillSeo({
-                          name: formData.name,
-                          author: formData.author,
-                          category: (categoryTree as any)?.data?.find((c: any) => c.id === formData.category_id)?.name || '',
-                          language: formData.language,
-                          format: formData.format,
-                          short_description: formData.short_description,
-                        });
-                        setFormData(prev => ({
-                          ...prev,
-                          focus_keyword: prev.focus_keyword || seo.focus_keyword,
-                          meta_title: prev.meta_title || seo.meta_title,
-                          meta_description: prev.meta_description || seo.meta_description,
-                          meta_keywords: prev.meta_keywords || seo.meta_keywords,
-                        }));
-                        toast.success('SEO fields auto-filled! Review them on the SEO tab.');
-                      }}
-                      className="px-3 py-1.5 text-sm font-medium text-blue-700 bg-blue-100 rounded-lg hover:bg-blue-200 transition-colors whitespace-nowrap"
-                    >
-                      Auto-fill now
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* AI Assistant Button - Enhanced */}
-              <div className="md:col-span-2">
-                <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border-2 border-indigo-200 rounded-lg p-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      // Validation
-                      if (!formData.name?.trim()) {
-                        toast.error('Please enter the product name first!');
-                        return;
-                      }
-                      if (!formData.category_id) {
-                        toast.error('Please select a category first!');
-                        return;
-                      }
-                      setShowAiGenerator(true);
-                    }}
-                    className="w-full px-6 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all flex items-center justify-center gap-2 font-medium shadow-lg hover:shadow-xl"
-                  >
-                    <Sparkles className="w-5 h-5" />
-                    ✨ AI Assistant - Generate Product Content
-                  </button>
-                  <p className="text-xs text-gray-600 mt-2 text-center">
-                    AI will generate descriptions, meta tags, keywords, and more in {formData.language || 'Bengali'}
-                  </p>
-                  {aiGeneratedFields.size > 0 && (
-                    <p className="text-xs text-green-600 mt-1 text-center font-medium">
-                      ✓ AI content applied to {aiGeneratedFields.size} field(s)
-                    </p>
-                  )}
-                </div>
-              </div>
-
               <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Short Description
                 </label>
                 <textarea
-                  name="short_description"
+                  name="short_description" aria-describedby="seo-field-help-short_description"
                   value={formData.short_description}
                   onChange={handleInputChange}
                   rows={2}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Brief product summary (optional)"
                 />
+                  <SeoFieldRecommendation field="short_description" report={seoReport}
+                    onDraft={stripHtml(formData.description) || stripHtml(formData.short_description) ? () => setDraftField('short_description') : undefined} />
               </div>
 
               <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Description <span className="text-red-500">*</span>
                 </label>
-                <RichTextEditor
+                <div id="product-description" tabIndex={-1}>
+                  <RichTextEditor
                   value={formData.description}
                   onChange={(value) => setFormData(prev => ({ ...prev, description: value }))}
                   placeholder="Enter detailed product description..."
                 />
+                  </div>
+                  <SeoFieldRecommendation field="description" report={seoReport}
+                    onDraft={stripHtml(formData.description) || stripHtml(formData.short_description) ? () => setDraftField('description') : undefined} />
                 {formData.description && (() => {
                   const words = formData.description.replace(/<[^>]*>/g, '').split(/\s+/).filter((w: string) => w.length > 0).length;
                   return (
@@ -690,12 +634,13 @@ const ProductCreate: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  name="isbn"
+                  name="isbn" aria-describedby="seo-field-help-isbn"
                   value={formData.isbn}
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Enter ISBN (optional)"
                 />
+                  <SeoFieldRecommendation field="isbn" report={seoReport} />
               </div>
 
               <div className="md:col-span-2">
@@ -1428,6 +1373,8 @@ const ProductCreate: React.FC = () => {
           {
             activeTab === 'images' && (
               <div className="space-y-4">
+                  <h2 id="product-images-heading" aria-describedby="seo-field-help-images" tabIndex={-1} className="text-base font-semibold text-gray-900">Book images</h2>
+                  <SeoFieldRecommendation field="images" report={seoReport} />
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Product Images
@@ -1548,188 +1495,24 @@ const ProductCreate: React.FC = () => {
 
           {
             activeTab === 'seo' && (
-              <div className="space-y-6">
-                {/* Score Gauge */}
-                <SeoScoreAnalyzer
-                  formData={formData}
-                  images={images}
-                  imageAltTexts={imageAltTexts}
-                />
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Left: SEO Fields */}
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Focus Keyword <SeoFieldHelp field="focus_keyword" />
-                      </label>
-                      <input
-                        type="text"
-                        name="focus_keyword"
-                        value={formData.focus_keyword || ''}
-                        onChange={handleInputChange}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="e.g., bangla novel, science fiction book"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Meta Title <SeoFieldHelp field="meta_title" />
-                      </label>
-                      <input
-                        type="text"
-                        name="meta_title"
-                        value={formData.meta_title || ''}
-                        onChange={handleInputChange}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                      />
-                      <p className="text-xs text-gray-500 mt-1">
-                        {formData.meta_title?.length || 0}/60 characters
-                      </p>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Meta Description <SeoFieldHelp field="meta_description" />
-                      </label>
-                      <textarea
-                        name="meta_description"
-                        value={formData.meta_description || ''}
-                        onChange={handleInputChange}
-                        rows={3}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                      />
-                      <p className="text-xs text-gray-500 mt-1">
-                        {formData.meta_description?.length || 0}/160 characters
-                      </p>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Meta Keywords <SeoFieldHelp field="meta_keywords" />
-                      </label>
-                      <KeywordChips
-                        value={formData.meta_keywords || ''}
-                        onChange={(value) => setFormData(prev => ({ ...prev, meta_keywords: value }))}
-                        placeholder="Type keyword and press Enter"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        URL Slug <SeoFieldHelp field="slug" />
-                      </label>
-                      <input
-                        type="text"
-                        name="slug"
-                        value={formData.slug || ''}
-                        onChange={handleSlugChange}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="auto-generated-from-name"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Canonical URL <SeoFieldHelp field="canonical_url" />
-                      </label>
-                      <input
-                        type="url"
-                        name="canonical_url"
-                        value={formData.canonical_url || ''}
-                        onChange={handleInputChange}
-                        placeholder="Leave blank for most products"
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Right: Checklist */}
-                  <div className="space-y-4">
-                    <SeoChecklist
-                      formData={formData}
-                      images={images}
-                      imageAltTexts={imageAltTexts}
-                      format={formData.format}
-                    />
-                  </div>
-                </div>
-
-                {/* Previews */}
-                <SeoPreviewPanel formData={formData} />
-              </div>
+                <ProductSearchEditor product={formData} report={seoReport}
+                  onChange={(field, value) => setFormData(current => ({ ...current, [field]: value }))}
+                  onGoToField={goToSeoField} onDraft={field => setDraftField(field ?? 'all')}
+                  duplicateCoverage={!!titleIndex} />
             )
           }
         </form >
       </Card >
 
-      {/* AI Field Generator Modal */}
-      {
-        showAiGenerator && (
-          <AiFieldGenerator
-            initialData={{
-              book_name: formData.name,
-              author: formData.author,
-              publisher: formData.publisher,
-              language: formData.language,
-              category_id: formData.category_id,
-              isbn: formData.isbn,
-              pages: formData.pages,
-              // key_themes: User will enter manually in modal
-            }}
-            onApply={(fields) => {
-              // Apply all generated fields
-              setFormData({
-                ...formData,
-                description: fields.description,
-                short_description: fields.short_description,
-                focus_keyword: (fields as any).focus_keyword || formData.focus_keyword,
-                meta_title: fields.meta_title,
-                meta_description: fields.meta_description,
-                meta_keywords: fields.meta_keywords,
-              });
-
-              // Track which fields were AI-generated
-              setAiGeneratedFields(new Set([
-                'description',
-                'short_description',
-                'focus_keyword',
-                'meta_title',
-                'meta_description',
-                'meta_keywords',
-              ]));
-
-              toast.success(
-                'AI content applied! Review and edit the generated fields as needed.',
-                { duration: 4000 }
-              );
-            }}
-            onClose={() => setShowAiGenerator(false)}
-          />
-        )
-      }
-
       {/* AI SEO Sidebar */}
-      <AiSeoSidebar
-        isOpen={showSeoSidebar}
-        onClose={() => setShowSeoSidebar(false)}
+      {draftField && <AiSeoSidebar
+        isOpen
+        requestedField={draftField === 'all' ? undefined : draftField}
+        onClose={() => setDraftField(null)}
         formData={formData}
         categoryName={categoryName}
         onApplyField={handleAiSuggestion}
-        onApplyAll={(suggestions) => {
-          setFormData(prev => ({
-            ...prev,
-            focus_keyword: suggestions.focus_keyword || prev.focus_keyword,
-            meta_title: suggestions.meta_title || prev.meta_title,
-            meta_description: suggestions.meta_description || prev.meta_description,
-            slug: suggestions.slug || prev.slug,
-            meta_keywords: suggestions.meta_keywords || prev.meta_keywords,
-            short_description: suggestions.short_description || prev.short_description,
-            description: suggestions.description || prev.description,
-          }));
-        }}
-      />
+      />}
     </div >
   );
 };
