@@ -141,7 +141,7 @@ const SeoAgentDocs: React.FC = () => {
   const practiceMode = isOn('dry_run');
   const autoFix = isOn('tier_1_enabled');
   const canGoLive = preflight?.ready ?? true;
-  const openGates = gates ? (Object.values(gates.gates) as SeoRolloutGate[]) : [];
+  const openGates: SeoRolloutGate[] = Object.values(gates?.gates ?? {});
 
   if (isLoading) {
     return (

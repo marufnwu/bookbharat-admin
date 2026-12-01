@@ -34,12 +34,12 @@ export default function Review() {
       ['seo-agent-proposals', 'seo-workspace', 'seo-agent-dashboard', 'seo-agent-changes'].forEach(key => client.invalidateQueries({ queryKey: [key] }));
       if (variables.action === 'approve' && productId) seoAgentApi.refreshWorkspace(productId)
         .then(() => client.invalidateQueries({ queryKey: ['seo-workspace'] }))
-        .catch(() => toast.error('The change was saved, but the recheck could not start. Use Recheck on Tasks.'));
+        .catch(() => toast.error('The change was saved, but the recheck could not start. Open the product task details and select Recheck.'));
     },
     onError: (error: any) => toast.error(error?.response?.data?.message || 'This change could not be saved. Your existing product is unchanged.'),
   });
   const open = (proposal: SeoProposal, action: 'approve' | 'reject') => { setSelected(proposal); setDecision(action); setNote(''); setConfirmed(false); setFeedbackReason('wrong_fact'); };
-  return <WorkspaceLayout title="Review drafts" description="Open a draft to compare it with the saved product before publishing.">
+  return <WorkspaceLayout title="Review drafts" description="Compare the saved and suggested wording, then verify the book facts before publishing.">
     {query.isLoading ? <LoadingSpinner /> : query.isError || !query.data ? <WorkspaceError retry={() => query.refetch()} /> : <>
       <Card variant="bordered" className="overflow-hidden">
         <div className="border-b border-gray-100 px-4 py-3 text-sm font-medium text-gray-700">
@@ -69,7 +69,6 @@ export default function Review() {
               {isExpanded && <>
           {proposal.product_facts && Object.keys(proposal.product_facts).length > 0 && <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 rounded-lg bg-gray-50 p-4 text-sm">{Object.entries(proposal.product_facts).map(([key, value]) => <div key={key}><dt className="text-xs text-gray-500">{key}</dt><dd className="break-words text-gray-800">{value}</dd></div>)}</dl>}
           {proposal.internal_link && <p className="mt-4 rounded-lg bg-gray-50 p-4 text-sm leading-6">Add a related-book link to <strong>{proposal.internal_link.target_name}</strong>, using the words <strong>{proposal.internal_link.anchor}</strong>. Destination: <span className="break-all">{proposal.internal_link.target_path}</span>. Verify that the connection helps a reader.</p>}
-          {proposal.entity_type === 'product' && <BookEvidenceEditor productId={proposal.entity_id} />}
           {fields?.map(field => <section key={field.field} className="mt-5">
             <h3 className="text-sm font-semibold text-gray-900">{field.label}</h3>
             <div className="mt-2 grid divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 md:grid-cols-2 md:divide-x md:divide-y-0">
@@ -77,6 +76,7 @@ export default function Review() {
               <div className="min-w-0 bg-gray-50 p-3"><p className="text-xs font-medium text-primary-800">Suggested</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-gray-900">{previewText(field.proposed)}</p></div>
             </div>
           </section>)}
+          {proposal.entity_type === 'product' && <BookEvidenceEditor productId={proposal.entity_id} />}
           <div className="mt-5 flex flex-wrap gap-2">
             {fields && <><Button onClick={() => open(proposal, 'approve')}>Review and publish</Button>
               <Button variant="outline" onClick={() => open(proposal, 'reject')}>Reject suggestion</Button></>}

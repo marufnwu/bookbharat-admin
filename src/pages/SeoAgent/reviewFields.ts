@@ -14,6 +14,7 @@ export function reviewFields(proposal: SeoProposal): { field: string; label: str
   if (['seo_fields', 'feed_fields'].includes(proposal.type)) fields = (payload.fields || {}) as Record<string, unknown>;
   else if (proposal.type === 'title') fields = (payload.fields || { meta_title: payload.meta_title ?? payload.title }) as Record<string, unknown>;
   else if (proposal.type === 'meta') fields = (payload.fields || { meta_description: payload.meta_description ?? payload.description }) as Record<string, unknown>;
+  else if (proposal.type === 'content') fields = { description: payload.description };
   else if (proposal.type === 'alt_text') fields = { alt_text: payload.text ?? payload.alt_text };
   else return null;
   const entries = Object.entries(fields);

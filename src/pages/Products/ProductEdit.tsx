@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { seoAgentApi } from '../../api/seoAgent';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { productsApi, categoriesApi, publishersApi, authorsApi } from '../../api';
@@ -47,6 +47,7 @@ import {
   CardDescription,
   CardContent,
   CardFooter,
+  Banner,
   Button,
   Badge,
   PageSkeleton,
@@ -224,8 +225,15 @@ const ProductEdit: React.FC = () => {
 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { state } = useLocation();
+  const fromSeo = searchParams.get('from') === 'seo';
+  const task = fromSeo ? state?.seoTask as { title: string; action: string } | undefined : undefined;
+  const backPath = fromSeo ? '/seo-agent' : '/products';
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') === 'seo' ? 'seo' : 'basic');
+  const [activeTab, setActiveTab] = useState(() => {
+    const tab = searchParams.get('tab');
+    return tab === 'seo' || tab === 'images' || tab === 'details' ? tab : 'basic';
+  });
   const goToSeoField = useSeoFieldJump(activeTab, setActiveTab);
   const [images, setImages] = useState<File[]>([]);
   const [imageAltTexts, setImageAltTexts] = useState<string[]>([]);
@@ -639,20 +647,26 @@ const ProductEdit: React.FC = () => {
           sort_order: index,
         }));
         const primaryId = primaryImageId ? parseInt(primaryImageId) : undefined;
-        await productsApiExtended.reorderImages(Number(id), { image_orders: imageOrders, primary_image_id: primaryId });
+        try {
+          await productsApiExtended.reorderImages(Number(id), { image_orders: imageOrders, primary_image_id: primaryId });
+        } catch {
+          toast.error('Product saved, but the image order could not be updated.');
+        }
       }
 
-      toast.success('Product updated successfully');
       queryClient.invalidateQueries({ queryKey: ['product', id] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
-      if (searchParams.get('from') === 'seo') {
-        // A successful product save is not yet a verified SEO resolution.
-        // Queue a read-only check and keep the manager in their task workflow.
-        seoAgentApi.refreshWorkspace(Number(id))
-          .then(() => queryClient.invalidateQueries({ queryKey: ['seo-workspace'] }))
-          .catch(() => toast.error('Product saved, but the search recheck could not start. Use Check again on Tasks.'));
-        navigate('/seo-agent');
+      if (fromSeo) {
+        try {
+          await seoAgentApi.refreshWorkspace(Number(id));
+          queryClient.invalidateQueries({ queryKey: ['seo-workspace'] });
+          toast.success('Product saved. SEO recheck queued.');
+        } catch {
+          toast.error('Product saved, but the SEO recheck could not start. Open the product task details and select Recheck.');
+        }
+        navigate(backPath);
       } else {
+        toast.success('Product updated successfully');
         navigate(`/products/${id}`);
       }
     } catch (error: any) {
@@ -689,7 +703,8 @@ const ProductEdit: React.FC = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate('/products')}
+            onClick={() => navigate(backPath)}
+            aria-label={fromSeo ? 'Back to SEO tasks' : 'Back to products'}
             className="hidden sm:flex"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -703,7 +718,8 @@ const ProductEdit: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigate('/products')}
+            onClick={() => navigate(backPath)}
+            aria-label={fromSeo ? 'Back to SEO tasks' : 'Back to products'}
             className="sm:hidden"
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
@@ -716,11 +732,12 @@ const ProductEdit: React.FC = () => {
             disabled={isSaving}
           >
             <Save className="h-4 w-4 mr-2" />
-            {isSaving ? 'Saving...' : 'Save Changes'}
+            {isSaving ? 'Saving...' : fromSeo ? 'Save and recheck' : 'Save Changes'}
           </Button>
         </div>
       </div>
 
+      {task && <Banner tone="info" title={task.title} description={task.action} />}
       <Card>
         {/* Persistent advisory bar */}
         <div className="px-6 pt-4">
