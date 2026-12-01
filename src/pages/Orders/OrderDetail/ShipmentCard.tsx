@@ -305,7 +305,7 @@ export const ShipmentCard: React.FC<Props> = ({
               </Button>
               {shipment.status !== 'cancelled' &&
                 shipment.status !== 'delivered' &&
-                shipment.tracking_number && (
+                (shipment.tracking_number || shipment.carrier?.code === 'INDIEPOST_MANUAL') && (
                   <Button
                     variant="outline"
                     size="sm"

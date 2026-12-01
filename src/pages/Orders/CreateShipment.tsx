@@ -506,6 +506,29 @@ const CreateShipment: React.FC = () => {
     setShowShipmentModal(true);
   };
 
+  const isIndiaPostManual = selectedCarrier?.carrier_code?.toUpperCase() === "INDIEPOST_MANUAL";
+  const selectedWarehousePin = (carrierWarehouses as WarehouseOption[])
+    .find((warehouse) => String(warehouse.id || warehouse.name) === String(selectedWarehouse))?.pincode;
+  const manualPickupPin = selectedWarehousePin || pickupLocation?.pincode;
+  const manualDeliveryPin = order?.shipping_address?.pincode || order?.shipping_address?.postal_code || order?.delivery_pincode;
+  const quoteWeightGrams = packageWeight ? toGrams(parseFloat(packageWeight)) : calculateOrderWeight();
+  const manualAccountId = selectedCarrier?.carrier_account_id ?? selectedCarrier?.carrier_id;
+  const manualQuote = useQuery({
+    queryKey: ["india-post-manual-quote", manualAccountId, manualPickupPin, manualDeliveryPin, quoteWeightGrams],
+    queryFn: async () => {
+      const response = await api.post(`/shipping/multi-carrier/carriers/${manualAccountId}/rate-card/preview`, {
+        pickup_pincode: manualPickupPin,
+        delivery_pincode: manualDeliveryPin,
+        weight_grams: quoteWeightGrams,
+        payment_mode: "prepaid",
+      });
+      return response.data.data as { success: boolean; total_charge?: number; note?: string; service_code?: string };
+    },
+    enabled: showShipmentModal && isIndiaPostManual && !!manualAccountId && !!manualPickupPin && !!manualDeliveryPin && quoteWeightGrams > 0,
+  });
+  const manualCharge = manualQuote.data?.success ? manualQuote.data.total_charge : undefined;
+  const manualQuoteReady = !manualQuote.isFetching && !manualQuote.isError && manualCharge != null;
+
   const handleCreateShipment = () => {
     if (!selectedCarrier) {
       toast.error("Please select a carrier");
@@ -517,7 +540,12 @@ const CreateShipment: React.FC = () => {
       return;
     }
 
-    const currentWeight = packageWeight ? toGrams(parseFloat(packageWeight)) : calculateOrderWeight();
+    if (isIndiaPostManual && !manualQuoteReady) {
+      toast.error("No India Post Manual rate is available for this shipment");
+      return;
+    }
+
+    const currentWeight = quoteWeightGrams;
     const currentLength = packageLength ? parseFloat(packageLength) : 30;
     const currentWidth = packageWidth ? parseFloat(packageWidth) : 20;
     const currentHeight = packageHeight ? parseFloat(packageHeight) : 10;
@@ -528,12 +556,12 @@ const CreateShipment: React.FC = () => {
       // materialized account. The code is only a fallback for config-only
       // carriers; sending a bare code would pick the default account.
       carrier_id: selectedCarrier.carrier_account_id ?? selectedCarrier.carrier_id ?? selectedCarrier.carrier_code,
-      service_code: selectedCarrier.service_code,
+      service_code: isIndiaPostManual ? manualQuote.data?.service_code : selectedCarrier.service_code,
       warehouse_id: selectedWarehouse,
       // Send null explicitly when the carrier has no live rate — backend
       // will use the rate card or set 0. Avoids sending the literal string
       // "N/A" or 0 as a real cost.
-      shipping_cost: selectedCarrier.total_charge ?? null,
+      shipping_cost: isIndiaPostManual ? manualCharge : (selectedCarrier.total_charge ?? null),
       weight: currentWeight,
       length: currentLength,
       width: currentWidth,
@@ -1153,7 +1181,9 @@ const CreateShipment: React.FC = () => {
                 const key = rateKey(carrier, index);
                 const isActive = activeRateKey === key;
                 const isLive = hasLiveRate(carrier);
-                const price = formatCarrierPrice(carrier.total_charge);
+                const price = carrier.carrier_code?.toUpperCase() === "INDIEPOST_MANUAL" && carrier.total_charge != null
+                  ? { display: formatCurrency(carrier.total_charge), muted: false }
+                  : formatCarrierPrice(carrier.total_charge);
                 const provider = providerLabel(carrier);
 
                 return (
@@ -1291,9 +1321,15 @@ const CreateShipment: React.FC = () => {
                 </div>
                 <div className="text-right">
                   <p className={`text-lg font-bold ${formatCarrierPrice(selectedCarrier.total_charge).muted ? 'text-gray-400' : 'text-blue-600'}`}>
-                    {formatCarrierPrice(selectedCarrier.total_charge).display}
+                    {isIndiaPostManual
+                      ? (manualQuote.isFetching ? "Calculating?" : manualQuoteReady ? formatCurrency(manualCharge!) : "Rate unavailable")
+                      : formatCarrierPrice(selectedCarrier.total_charge).display}
                   </p>
-                  <p className="text-xs text-gray-500">{selectedCarrier.delivery_days} days</p>
+                  {isIndiaPostManual ? (
+                    !manualQuoteReady && !manualQuote.isFetching && manualQuote.data?.note && (
+                      <p className="text-xs text-gray-600">{manualQuote.data.note}</p>
+                    )
+                  ) : <p className="text-xs text-gray-500">{selectedCarrier.delivery_days} days</p>}
                 </div>
               </div>
             </div>
@@ -1397,7 +1433,7 @@ const CreateShipment: React.FC = () => {
               onClick={() => {
                 handleCreateShipment();
               }}
-              disabled={createShipmentMutation.isPending || (carrierWarehouses.length > 0 && !selectedWarehouse)}
+              disabled={createShipmentMutation.isPending || (carrierWarehouses.length > 0 && !selectedWarehouse) || (isIndiaPostManual && !manualQuoteReady)}
               loading={createShipmentMutation.isPending}
             >
               <Send className="h-4 w-4 mr-2" />
