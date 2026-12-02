@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/axios";
@@ -192,10 +192,13 @@ const CreateShipment: React.FC = () => {
     }
   }, [selectedCarrier, carrierWarehouses, selectedWarehouse]);
 
+  const forceRateRefresh = useRef(false);
+
   // Fetch shipping rates (only when in couriers step)
   const {
     data: ratesData,
     isLoading: ratesLoading,
+    isFetching: ratesFetching,
     refetch: refetchRates,
   } = useQuery({
     queryKey: ["shipping-rates", orderId, step, packageWeight, packageLength, packageWidth, packageHeight],
@@ -221,6 +224,7 @@ const CreateShipment: React.FC = () => {
 
       const response = await api.post("/shipping/multi-carrier/rates/compare", {
         order_id: orderId,
+        force_refresh: forceRateRefresh.current,
         pickup_pincode: pickupLocation?.pincode || "110001",
         delivery_pincode: deliveryPincode,
         weight: weightInGrams,
@@ -250,6 +254,19 @@ const CreateShipment: React.FC = () => {
     refetchOnMount: true,
     staleTime: 5 * 60 * 1000,
   });
+
+  const handleRefreshRates = async () => {
+    if (!pickupLocation || ratesFetching || forceRateRefresh.current) return;
+
+    forceRateRefresh.current = true;
+    try {
+      await refetchRates({ throwOnError: true });
+    } catch {
+      toast.error("Could not refresh shipping rates. Try again.");
+    } finally {
+      forceRateRefresh.current = false;
+    }
+  };
 
   // Create shipment mutation
   const createShipmentMutation = useMutation({
@@ -513,14 +530,15 @@ const CreateShipment: React.FC = () => {
   const manualDeliveryPin = order?.shipping_address?.pincode || order?.shipping_address?.postal_code || order?.delivery_pincode;
   const quoteWeightGrams = packageWeight ? toGrams(parseFloat(packageWeight)) : calculateOrderWeight();
   const manualAccountId = selectedCarrier?.carrier_account_id ?? selectedCarrier?.carrier_id;
+  const manualPaymentMode = order?.is_cod || order?.payment_method === "cod" ? "cod" : "prepaid";
   const manualQuote = useQuery({
-    queryKey: ["india-post-manual-quote", manualAccountId, manualPickupPin, manualDeliveryPin, quoteWeightGrams],
+    queryKey: ["india-post-manual-quote", manualAccountId, manualPickupPin, manualDeliveryPin, quoteWeightGrams, manualPaymentMode],
     queryFn: async () => {
       const response = await api.post(`/shipping/multi-carrier/carriers/${manualAccountId}/rate-card/preview`, {
         pickup_pincode: manualPickupPin,
         delivery_pincode: manualDeliveryPin,
         weight_grams: quoteWeightGrams,
-        payment_mode: "prepaid",
+        payment_mode: manualPaymentMode,
       });
       return response.data.data as { success: boolean; total_charge?: number; note?: string; service_code?: string };
     },
@@ -1045,12 +1063,15 @@ const CreateShipment: React.FC = () => {
                 <option value="rating">Best rated</option>
               </select>
               <button
-                onClick={() => refetchRates()}
+                type="button"
+                onClick={handleRefreshRates}
+                disabled={!pickupLocation || ratesFetching}
+                aria-busy={ratesFetching}
                 className="p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-md border border-gray-200"
                 title="Refresh rates"
                 aria-label="Refresh rates"
               >
-                <RefreshCw className={`h-4 w-4 ${ratesLoading ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-4 w-4 ${ratesFetching ? "animate-spin" : ""}`} />
               </button>
             </div>
           </div>
