@@ -10,7 +10,9 @@ import {
   ResponsiveContainer,
   PieChart,
   Pie,
-  Cell
+  Cell,
+  AreaChart,
+  Area
 } from 'recharts';
 import {
   TrendingUp,
@@ -39,6 +41,14 @@ interface MarketingAnalytics {
   aov: number;
   top_sources: TrafficSource[];
   campaign_performance: CampaignPerformance[];
+  revenue_trend?: RevenueTrendPoint[];
+  data_sources?: { traffic: string; conversions: string; revenue: string };
+}
+
+interface RevenueTrendPoint {
+  date: string;
+  revenue: number;
+  orders: number;
 }
 
 // Default empty analytics data
@@ -51,6 +61,7 @@ const defaultAnalytics: MarketingAnalytics = {
   aov: 0,
   top_sources: [],
   campaign_performance: [],
+  revenue_trend: [],
 };
 
 interface TrafficSource {
@@ -62,7 +73,9 @@ interface TrafficSource {
 interface CampaignPerformance {
   name: string;
   revenue: number;
-  roi: number;
+  orders?: number;
+  /** Null when ad spend is not recorded; ROI must not be fabricated. */
+  roi: number | null;
 }
 
 interface MetricCard {
@@ -159,8 +172,11 @@ const AnalyticsDashboard: React.FC = () => {
   const campaignData = analytics.campaign_performance.map((campaign: CampaignPerformance) => ({
     name: campaign.name,
     revenue: campaign.revenue,
+    orders: campaign.orders,
     roi: campaign.roi,
   }));
+
+  const revenueTrendData = analytics.revenue_trend ?? [];
 
   // Colors for pie chart
   const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'];
@@ -170,15 +186,21 @@ const AnalyticsDashboard: React.FC = () => {
       return (
         <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-lg">
           <p className="text-sm font-medium text-gray-900">{label}</p>
-          {payload.map((entry: any, index: number) => (
-            <p key={index} className="text-sm text-gray-600" style={{ color: entry.color }}>
-              {entry.name}: {entry.name.includes('revenue') || entry.name.includes('Revenue')
-                ? formatCurrency(entry.value)
-                : entry.name.includes('Rate') || entry.name.includes('ROI')
+          {payload.map((entry: any, index: number) => {
+            const name = String(entry.name ?? '');
+            const lower = name.toLowerCase();
+            const value = lower.includes('revenue')
+              ? formatCurrency(entry.value)
+              : lower.includes('rate') || lower.includes('roi')
                 ? `${entry.value}%`
-                : formatNumber(entry.value)}
-            </p>
-          ))}
+                : formatNumber(entry.value);
+
+            return (
+              <p key={index} className="text-sm text-gray-600" style={{ color: entry.color }}>
+                {name}: {value}
+              </p>
+            );
+          })}
         </div>
       );
     }
@@ -254,6 +276,14 @@ const AnalyticsDashboard: React.FC = () => {
         </div>
       </div>
 
+      {analytics.conversions > 0 && analytics.visitors === 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          Revenue and order metrics are coming from paid orders. No on-site traffic events
+          (`analytics_events`) were recorded for this period, so visitor and traffic-source
+          figures are unavailable.
+        </div>
+      )}
+
       {/* Metrics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {isLoading ? (
@@ -290,6 +320,55 @@ const AnalyticsDashboard: React.FC = () => {
               </div>
             </div>
           ))
+        )}
+      </div>
+
+      {/* Revenue Trend */}
+      <div className="bg-white shadow rounded-lg p-6">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h3 className="text-lg font-medium text-gray-900">Revenue Trend</h3>
+            <p className="mt-1 text-sm text-gray-500">
+              Paid orders for the selected period
+            </p>
+          </div>
+          <DollarSign className="h-5 w-5 text-gray-400" />
+        </div>
+
+        {isLoading ? (
+          <div className="h-64 animate-pulse rounded bg-gray-200" />
+        ) : revenueTrendData.length > 0 ? (
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={revenueTrendData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                <YAxis
+                  tick={{ fontSize: 12 }}
+                  tickFormatter={(value) => formatNumber(Number(value))}
+                />
+                <Tooltip content={<CustomTooltip />} />
+                <Area
+                  type="monotone"
+                  dataKey="revenue"
+                  name="Revenue"
+                  stroke="#3B82F6"
+                  fill="#DBEAFE"
+                  strokeWidth={2}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="h-64 flex items-center justify-center text-gray-500">
+            <div className="text-center">
+              <DollarSign className="mx-auto h-12 w-12 text-gray-300" />
+              <h3 className="mt-2 text-sm font-medium text-gray-900">No revenue data</h3>
+              <p className="mt-1 text-sm text-gray-500">
+                Revenue will appear here after a paid order in this period.
+              </p>
+            </div>
+          </div>
         )}
       </div>
 
@@ -490,16 +569,20 @@ const AnalyticsDashboard: React.FC = () => {
                           {formatCurrency(campaign.revenue)}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          <div className="flex items-center">
-                            <span className={campaign.roi >= 0 ? 'text-green-600' : 'text-red-600'}>
-                              {campaign.roi >= 0 ? '+' : ''}{campaign.roi}%
-                            </span>
-                            {campaign.roi >= 0 ? (
-                              <ArrowUpRight className="ml-1 h-4 w-4 text-green-600" />
-                            ) : (
-                              <ArrowDownRight className="ml-1 h-4 w-4 text-red-600" />
-                            )}
-                          </div>
+                          {campaign.roi == null ? (
+                            <span title="Ad spend is not recorded, so ROI cannot be calculated.">—</span>
+                          ) : (
+                            <div className="flex items-center">
+                              <span className={campaign.roi >= 0 ? 'text-green-600' : 'text-red-600'}>
+                                {campaign.roi >= 0 ? '+' : ''}{campaign.roi}%
+                              </span>
+                              {campaign.roi >= 0 ? (
+                                <ArrowUpRight className="ml-1 h-4 w-4 text-green-600" />
+                              ) : (
+                                <ArrowDownRight className="ml-1 h-4 w-4 text-red-600" />
+                              )}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}
