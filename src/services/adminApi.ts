@@ -53,5 +53,6 @@ export const adminApi = {
   getAvailableCategories: () => axiosInstance.get('/product-collections/categories/available'),
 
   // Analytics
-  getMarketingAnalytics: (params?: any) => axiosInstance.get('/marketing/analytics', { params }),
+  // Neutral path: ad blockers cancel URL patterns containing "analytics".
+  getMarketingAnalytics: (params?: any) => axiosInstance.get('/marketing/performance', { params }),
 };

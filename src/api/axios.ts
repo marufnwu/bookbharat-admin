@@ -2,9 +2,20 @@ import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
 import { toast } from '../utils/toast';
 
+// The API host is deployment configuration, not application logic. There is
+// no fallback: a missing variable is a build/deploy error, and failing fast is
+// better than silently sending admin credentials to the wrong host.
+const adminApiBaseUrl = process.env.REACT_APP_ADMIN_API_URL;
+
+if (!adminApiBaseUrl) {
+  throw new Error(
+    'REACT_APP_ADMIN_API_URL is required. Set it in .env (local) or .env.production (deploy).'
+  );
+}
+
 // Create single axios instance
 export const api = axios.create({
-  baseURL: process.env.REACT_APP_ADMIN_API_URL || 'http://bookbharat.com/api/v1/admin',
+  baseURL: adminApiBaseUrl,
   timeout: 30000,
   withCredentials: true,
   headers: {

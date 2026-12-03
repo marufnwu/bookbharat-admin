@@ -48,6 +48,34 @@ const DEFAULT_PAGES = [
   { slug: 'terms', label: 'Terms of Service', icon: ScrollText, custom: false },
 ];
 
+const FRONTEND_BASE_URL = process.env.REACT_APP_FRONTEND_URL;
+
+if (!FRONTEND_BASE_URL) {
+  throw new Error(
+    'REACT_APP_FRONTEND_URL is required. Set it in .env (local) or .env.production (deploy).'
+  );
+}
+
+const FRONTEND_ORIGIN = FRONTEND_BASE_URL.replace(/\/$/, '');
+
+// These slugs already have dedicated Next.js routes. Everything else created
+// in admin is served by the dynamic /pages/[slug] route.
+const ROOT_STATIC_SLUGS = new Set([
+  'about', 'contact', 'privacy', 'terms', 'cookies', 'shipping',
+  'returns', 'refund', 'help', 'shipping-info',
+]);
+
+function publicPageUrl(slug: string): string {
+  if (!slug) {
+    return `${FRONTEND_ORIGIN}/pages/your-page-slug`;
+  }
+
+  const cleanSlug = encodeURIComponent(slug);
+  return ROOT_STATIC_SLUGS.has(slug)
+    ? `${FRONTEND_ORIGIN}/${cleanSlug}`
+    : `${FRONTEND_ORIGIN}/pages/${cleanSlug}`;
+}
+
 const ContentPages: React.FC = () => {
   const [selectedPage, setSelectedPage] = useState<string>('about');
   const [isEditing, setIsEditing] = useState(false);
@@ -300,6 +328,14 @@ const ContentPages: React.FC = () => {
                   {pages.find(p => p.slug === selectedPage)?.label || selectedPage}
                 </h2>
                 <p className="text-gray-600">Slug: {selectedPage}</p>
+                <a
+                  href={publicPageUrl(selectedPage)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-block text-sm text-blue-600 hover:underline break-all"
+                >
+                  {publicPageUrl(selectedPage)}
+                </a>
               </div>
               {!isEditing && (
                 <button
@@ -330,8 +366,16 @@ const ContentPages: React.FC = () => {
                       placeholder="e.g., shipping-policy"
                       required
                     />
-                    <p className="text-xs text-gray-500 mt-1">
-                      URL: /pages/{formData.slug || 'your-page-slug'}
+                    <p className="text-xs text-gray-500 mt-1 break-all">
+                      URL:{' '}
+                      <a
+                        href={publicPageUrl(formData.slug)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:underline"
+                      >
+                        {publicPageUrl(formData.slug)}
+                      </a>
                     </p>
                   </div>
                 )}
