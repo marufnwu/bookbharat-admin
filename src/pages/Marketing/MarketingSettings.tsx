@@ -32,6 +32,7 @@ interface MetaDiagnostics {
         graph_version: string;
         custom_events: MetaCustomEvents;
     };
+    delivery_log: { available: boolean; error: string | null };
     counts: { sent_24h: number; failed_24h: number; sent_7d: number; failed_7d: number };
     deduplication: {
         note: string;
@@ -44,6 +45,7 @@ interface MetaDiagnostics {
         products_missing_price: number;
         products_out_of_stock: number;
         products_without_primary_image: number;
+        error?: string;
     };
     recent_events: Array<{
         id: number;
@@ -413,6 +415,16 @@ export default function MarketingSettings() {
                             <p className="text-sm text-gray-500">No diagnostics available.</p>
                         ) : (
                             <div className="space-y-4">
+                                {!diagnostics.delivery_log.available && (
+                                    <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                                        Delivery log unavailable: {diagnostics.delivery_log.error || 'unknown error'}
+                                    </div>
+                                )}
+                                {diagnostics.catalog.error && (
+                                    <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                                        Catalog checks unavailable: {diagnostics.catalog.error}
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                                     <div className="rounded border p-3">
                                         <div className="text-xs text-gray-500">Sent (24h)</div>
