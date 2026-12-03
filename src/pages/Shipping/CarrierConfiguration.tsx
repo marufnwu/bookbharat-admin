@@ -1815,6 +1815,12 @@ const EnhancedCarrierConfigForm: React.FC<EnhancedCarrierConfigFormProps> = ({
 
             {fields.map((field) => (
               <div key={field.key}>
+                {field.key === 'label_sender_name' && (
+                  <div className="mb-3 border-t border-gray-200 pt-4">
+                    <h4 className="font-medium text-gray-900">Label sender details</h4>
+                    <p className="text-sm text-gray-600">These details print in the From section. Blank fields use the shipment warehouse details.</p>
+                  </div>
+                )}
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   {field.label} {field.required && <span className="text-red-500">*</span>}
                 </label>
