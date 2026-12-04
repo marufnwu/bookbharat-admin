@@ -1,3 +1,4 @@
+import { getOrderSourcePresentation } from '../../../features/orders/utils/format';
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -433,21 +434,6 @@ export const ReferralCard: React.FC<ReferralCardProps> = ({ order }) => {
 };
 
 /* ---------------------------- Order Source Card -------------------------- */
-function getSourceLabel(order: any) {
-  if (order.recovered_from) return 'Recovery';
-  if (order.order_source === 'utm') return 'UTM';
-  if (order.order_source === 'organic') return 'Organic';
-  if (order.order_source === 'referral') return 'Referral';
-  return 'Direct';
-}
-function getSourceBadge(order: any): 'success' | 'info' | 'warning' | 'default' {
-  if (order.recovered_from) return 'success';
-  if (order.order_source === 'utm') return 'info';
-  if (order.order_source === 'organic') return 'success';
-  if (order.order_source === 'referral') return 'warning';
-  return 'default';
-}
-
 interface OrderSourceCardProps {
   order: any;
 }
@@ -466,9 +452,11 @@ export const OrderSourceCard: React.FC<OrderSourceCardProps> = ({ order }) => {
 
   const hasAnyUtm = Object.values(utm).some(Boolean);
   const hasAnyAd = gclid || fbclid;
+  const source = getOrderSourcePresentation(order);
 
   // Hide the entire card if every meaningful signal is missing.
   if (
+    !order.resolved_order_source &&
     !order.order_source &&
     !order.recovered_from &&
     !hasAnyUtm &&
@@ -487,7 +475,7 @@ export const OrderSourceCard: React.FC<OrderSourceCardProps> = ({ order }) => {
         />
         <DetailRow
           label="Source"
-          value={<Badge variant={getSourceBadge(order)}>{getSourceLabel(order)}</Badge>}
+          value={<Badge variant={source.variant}>{source.label}</Badge>}
         />
 
         {hasAnyUtm && (
@@ -551,13 +539,7 @@ export const OrderSourceCard: React.FC<OrderSourceCardProps> = ({ order }) => {
             </div>
             <DetailRow
               label="From"
-              value={
-                order.recovered_from.includes('whatsapp')
-                  ? 'WhatsApp'
-                  : order.recovered_from.includes('email')
-                    ? 'Email'
-                    : 'Campaign'
-              }
+              value={source.label}
               compact
             />
             {order.recovered_at && (

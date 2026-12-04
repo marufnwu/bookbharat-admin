@@ -1,3 +1,4 @@
+import { getOrderSourcePresentation } from '../../features/orders/utils/format';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -1271,40 +1272,10 @@ const OrderList: React.FC = () => {
       width: 120,
       align: 'center' as const,
       render: (_: any, record: Order) => {
-        const source = record.order_source || 'direct';
-        const recoveredFrom = (record as any).recovered_from;
-
-        // Determine source display
-        let label = 'Direct';
-        let variant = 'default';
-
-        if (recoveredFrom) {
-          if (recoveredFrom.includes('whatsapp')) {
-            label = 'WhatsApp Recovery';
-            variant = 'success';
-          } else if (recoveredFrom.includes('email')) {
-            label = 'Email Recovery';
-            variant = 'info';
-          } else {
-            label = 'Recovery';
-            variant = 'warning';
-          }
-        } else if (source === 'utm' || (record as any).utm_source) {
-          label = 'UTM';
-          variant = 'info';
-        } else if (source === 'organic') {
-          label = 'Organic';
-          variant = 'success';
-        } else if (source === 'referral') {
-          label = 'Referral';
-          variant = 'warning';
-        } else if (source === 'direct') {
-          label = 'Direct';
-          variant = 'default';
-        }
+        const { label, variant } = getOrderSourcePresentation(record);
 
         return (
-          <Badge variant={variant as any} className="text-xs">
+          <Badge variant={variant} className="text-xs">
             {label}
           </Badge>
         );
@@ -1615,7 +1586,7 @@ const OrderList: React.FC = () => {
                 <div>Payment: {order.is_cod || order.payment_method === 'cod' ? 'COD' : 'Prepaid'}</div>
                 <div>Type: {order.is_preorder ? 'Preorder' : 'Regular'}</div>
                 <div>Delivery: {isFastDelivery(order) ? 'Fast' : 'Standard'}</div>
-                <div>Source: {order.order_source || 'direct'}</div>
+                <div>Source: {getOrderSourcePresentation(order).label}</div>
                 <div>Paid: {formatCurrency(order.paid_amount ?? 0)}</div>
                 {(order as any).affiliate_id ? <div>Affiliate: {(order as any).affiliate_name || `#${(order as any).affiliate_id}`}</div> : null}
                 <div>Time: {order.created_at ? new Date(order.created_at).toLocaleTimeString() : '—'}</div>

@@ -5,7 +5,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { formatCurrency, formatPercent, formatNumber, daysAgoIso, toIsoDate } from '../../utils/format';
+import { formatCurrency, formatNumber, daysAgoIso, toIsoDate } from '../../utils/format';
 import {
     BarChart,
     Bar,
@@ -18,10 +18,8 @@ import {
     Cell
 } from 'recharts';
 import {
-    TrendingUp,
     DollarSign,
     ShoppingCart,
-    MousePointerClick,
     Search,
     Calendar,
     RefreshCw,
@@ -41,7 +39,7 @@ interface DateRange {
 }
 
 // Sort field type
-type SortField = 'utm_source' | 'utm_campaign' | 'sessions' | 'orders' | 'revenue' | 'conversion_rate';
+type SortField = 'utm_source' | 'utm_campaign' | 'orders' | 'revenue';
 type SortOrder = 'asc' | 'desc';
 
 // Color palette for bar chart
@@ -49,18 +47,12 @@ const COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4'
 
 // (formatters moved to ../../utils/format)
 
-// Backend AnalyticsController::getUtmPerformance response:
-//   { success, campaigns: [{utm_source, utm_campaign, sessions, orders,
-//     revenue, conversion_rate}] }
-// NB: backend `conversion_rate` is currently `orders / max(orders, 1) * 100`
-// which is always 100% — display with a "— (backend bug)" caveat.
 interface BackendUtmRow {
     utm_source: string;
     utm_campaign: string;
-    sessions: number;
+    utm_medium?: string | null;
     orders: number;
     revenue: number;
-    conversion_rate: number;
 }
 
 interface BackendUtmResponse {
@@ -71,10 +63,9 @@ interface BackendUtmResponse {
 interface UtmMetrics {
     utm_source: string;
     utm_campaign: string;
-    sessions: number;
+    utm_medium?: string | null;
     orders: number;
     revenue: number;
-    conversion_rate: number;
 }
 
 // KPI Card Component
@@ -158,15 +149,13 @@ const PerformanceTable: React.FC<PerformanceTableProps> = ({ data, sortField, so
                         <SortableHeader label="UTM Source" field="utm_source" currentSort={sortField} sortOrder={sortOrder} onSort={onSort} />
                         {/* UTM Medium column removed — backend does not emit it. */}
                         <SortableHeader label="Campaign" field="utm_campaign" currentSort={sortField} sortOrder={sortOrder} onSort={onSort} />
-                        <SortableHeader label="Sessions" field="sessions" currentSort={sortField} sortOrder={sortOrder} onSort={onSort} align="right" />
                         <SortableHeader label="Orders" field="orders" currentSort={sortField} sortOrder={sortOrder} onSort={onSort} align="right" />
                         <SortableHeader label="Revenue" field="revenue" currentSort={sortField} sortOrder={sortOrder} onSort={onSort} align="right" />
-                        <SortableHeader label="Conv. Rate" field="conversion_rate" currentSort={sortField} sortOrder={sortOrder} onSort={onSort} align="right" />
                     </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
                     {data.map((row, index) => (
-                        <tr key={`${row.utm_source}-${row.utm_campaign}`} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                        <tr key={JSON.stringify([row.utm_source, row.utm_campaign, row.utm_medium])} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
                             <td className="px-4 py-3">
                                 <div className="flex items-center gap-2">
                                     <Search className="h-4 w-4 text-gray-400" />
@@ -174,26 +163,16 @@ const PerformanceTable: React.FC<PerformanceTableProps> = ({ data, sortField, so
                                 </div>
                             </td>
                             <td className="px-4 py-3">
-                                <span className="text-sm text-gray-400">—</span>
+                                <span className="text-sm text-gray-700">{row.utm_medium || "—"}</span>
                             </td>
                             <td className="px-4 py-3">
                                 <span className="text-sm text-gray-700">{row.utm_campaign || '-'}</span>
-                            </td>
-                            <td className="px-4 py-3 text-right text-sm text-gray-700">
-                                {formatNumber(row.sessions)}
                             </td>
                             <td className="px-4 py-3 text-right text-sm text-gray-700">
                                 {formatNumber(row.orders)}
                             </td>
                             <td className="px-4 py-3 text-right text-sm font-medium text-gray-900">
                                 {formatCurrency(row.revenue)}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                                <span className={`text-sm font-medium ${row.conversion_rate >= 5 ? 'text-green-600' :
-                                    row.conversion_rate >= 2 ? 'text-yellow-600' : 'text-red-600'
-                                    }`}>
-                                    {formatPercent(row.conversion_rate)}
-                                </span>
                             </td>
                         </tr>
                     ))}
@@ -230,13 +209,12 @@ const SourceChart: React.FC<SourceChartProps> = ({ data, isLoading }) => {
     const sourceData = data.reduce((acc, row) => {
         const source = row.utm_source || 'Unknown';
         if (!acc[source]) {
-            acc[source] = { sessions: 0, orders: 0, revenue: 0 };
+            acc[source] = { orders: 0, revenue: 0 };
         }
-        acc[source].sessions += row.sessions;
         acc[source].orders += row.orders;
         acc[source].revenue += row.revenue;
         return acc;
-    }, {} as Record<string, { sessions: number; orders: number; revenue: number }>);
+    }, {} as Record<string, { orders: number; revenue: number }>);
 
     const chartData = Object.entries(sourceData)
         .map(([name, values]) => ({
@@ -244,8 +222,6 @@ const SourceChart: React.FC<SourceChartProps> = ({ data, isLoading }) => {
             fullName: name,
             revenue: values.revenue,
             orders: values.orders,
-            sessions: values.sessions,
-            conversionRate: values.sessions > 0 ? (values.orders / values.sessions) * 100 : 0
         }))
         .sort((a, b) => b.revenue - a.revenue)
         .slice(0, 10); // Top 10
@@ -269,8 +245,6 @@ const SourceChart: React.FC<SourceChartProps> = ({ data, isLoading }) => {
                         formatter={(value: number, name: string) => {
                             if (name === 'revenue') return [formatCurrency(value), 'Revenue'];
                             if (name === 'orders') return [value.toLocaleString(), 'Orders'];
-                            if (name === 'sessions') return [value.toLocaleString(), 'Sessions'];
-                            if (name === 'conversionRate') return [formatPercent(value), 'Conv. Rate'];
                             return [value, name];
                         }}
                         labelFormatter={(label, payload) => {
@@ -379,7 +353,7 @@ const UtmPerformance: React.FC = () => {
     };
 
     // Fetch UTM performance data. Backend returns a flat `campaigns[]` array;
-    // there is no `summary` block — we aggregate sessions/orders/revenue
+    // there is no `summary` block — we aggregate orders and order value
     // client-side for the KPI cards.
     const { data, isLoading, refetch } = useQuery({
         queryKey: ['utm-performance', dateRange],
@@ -399,7 +373,6 @@ const UtmPerformance: React.FC = () => {
 
     // Derive summary metrics + the working dataset used by the table/chart.
     const rows: UtmMetrics[] = data?.campaigns ?? [];
-    const totalSessions = rows.reduce((s, r) => s + (r.sessions ?? 0), 0);
     const totalOrdersUtm = rows.reduce((s, r) => s + (r.orders ?? 0), 0);
     const totalRevenueUtm = rows.reduce((s, r) => s + Number(r.revenue ?? 0), 0);
 
@@ -512,15 +485,7 @@ const UtmPerformance: React.FC = () => {
             </Card>
 
             {/* KPI Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <KPICard
-                    title="Total Sessions"
-                    value={formatNumber(totalSessions)}
-                    subtitle="Tracked sessions"
-                    icon={MousePointerClick}
-                    color="text-blue-600"
-                    bgColor="bg-blue-100"
-                />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <KPICard
                     title="Total Orders"
                     value={formatNumber(totalOrdersUtm)}
@@ -530,21 +495,12 @@ const UtmPerformance: React.FC = () => {
                     bgColor="bg-green-100"
                 />
                 <KPICard
-                    title="UTM Revenue"
+                    title="UTM Order Value"
                     value={formatCurrency(totalRevenueUtm)}
-                    subtitle="Attributed revenue"
+                    subtitle="Value of attributed orders"
                     icon={DollarSign}
                     color="text-purple-600"
                     bgColor="bg-purple-100"
-                />
-                <KPICard
-                    title="Avg Conv. Rate"
-                    /* backend conversion_rate is a known-bug constant — show "—" */
-                    value={'—'}
-                    subtitle="backend metric unreliable"
-                    icon={TrendingUp}
-                    color="text-amber-600"
-                    bgColor="bg-amber-100"
                 />
             </div>
 

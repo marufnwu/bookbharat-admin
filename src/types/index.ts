@@ -260,6 +260,7 @@ export interface Order {
 
   // Source tracking
   order_source?: string;
+  resolved_order_source?: string;
   utm_source?: string;
   utm_medium?: string;
   utm_campaign?: string;

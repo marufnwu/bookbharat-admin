@@ -1,3 +1,4 @@
+import { getOrderSourcePresentation } from '../../features/orders/utils/format';
 /**
  * Revenue Attribution Report
  * Shows revenue breakdown by source, UTM source, and UTM campaign
@@ -327,7 +328,7 @@ const RevenueAttribution: React.FC = () => {
         const total = Number(data?.total_revenue ?? 0);
         return Object.entries(map).map(([key, row]) => ({
             source: row.source ?? key,
-            source_label: key,
+            source_label: getOrderSourcePresentation({ resolved_order_source: row.source ?? key }).label,
             revenue: Number(row.revenue ?? 0),
             orders: row.order_count ?? 0,
             avg_order_value: Number(row.avg_order_value ?? 0),

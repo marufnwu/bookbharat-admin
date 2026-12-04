@@ -78,3 +78,27 @@ export function sanitizeCookieValue(value: unknown): string | null {
   if (/=/.test(str) && /;\s*[A-Za-z-]+=/.test(str)) return null;
   return str;
 }
+export function getOrderSourcePresentation(order: {
+  resolved_order_source?: string | null;
+  order_source?: string | null;
+  recovered_from?: string | null;
+}) {
+  const source = order.resolved_order_source || order.order_source || (order.recovered_from ? 'recovery' : 'unknown');
+  const sources = {
+    direct: { label: 'Direct', variant: 'default' },
+    organic: { label: 'Organic', variant: 'success' },
+    referral: { label: 'Referral', variant: 'warning' },
+    utm: { label: 'Campaign', variant: 'info' },
+    recovery: { label: 'Recovery', variant: 'warning' },
+    cart_whatsapp: { label: 'Cart WhatsApp', variant: 'success' },
+    order_whatsapp: { label: 'Order WhatsApp', variant: 'success' },
+    whatsapp_recovery: { label: 'WhatsApp Recovery', variant: 'success' },
+    cart_email: { label: 'Cart Email', variant: 'info' },
+    order_email: { label: 'Order Email', variant: 'info' },
+    email_recovery: { label: 'Email Recovery', variant: 'info' },
+  } as const;
+
+  return Object.prototype.hasOwnProperty.call(sources, source)
+    ? sources[source as keyof typeof sources]
+    : { label: 'Unknown', variant: 'default' } as const;
+}
