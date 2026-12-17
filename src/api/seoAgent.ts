@@ -11,6 +11,7 @@ import type {
   SearchGap,
   PaginatedResponse,
   SeoAgentIntegrationTestResult,
+  SeoAiSmokeResult,
   SeoIssueGroup,
   SeoAgentDashboard,
   SeoAgentIntegrationUpdate,
@@ -159,10 +160,22 @@ export const seoAgentApi = {
     return response.data.data;
   },
 
-  markGroupFalsePositive: async (group_key: string, source?: 'merchant' | 'organic') => {
-    const response = await api.post<ApiResponse<{ updated: number }>>(
+  markGroupFalsePositive: async (
+    group_key: string,
+    source?: 'merchant' | 'organic',
+    reason?: string,
+  ) => {
+    const response = await api.post<ApiResponse<{ updated: number; action_id: number; group_key: string }>>(
       `${BASE}/issues/false-positive`,
-      { group_key, source }
+      { group_key, source, reason }
+    );
+    return response.data.data;
+  },
+
+  restoreGroupFalsePositive: async (actionId: number) => {
+    const response = await api.post<ApiResponse<{ restored: number }>>(
+      `${BASE}/issues/false-positive/restore`,
+      { action_id: actionId }
     );
     return response.data.data;
   },
@@ -223,6 +236,29 @@ export const seoAgentApi = {
 
   runMerchantDiagnostics: async () => {
     const response = await api.post<ApiResponse<{ output: string }>>(`${BASE}/run/merchant-diagnostics`);
+    return response.data.data;
+  },
+
+  runSearchSnapshots: async () => {
+    const response = await api.post<ApiResponse<{ metrics: string; queries: string }>>(
+      `${BASE}/run/search-snapshots`
+    );
+    return response.data.data;
+  },
+
+  buildCohort: async (size?: number) => {
+    const response = await api.post<ApiResponse<{ output: string; cohort: Record<string, unknown> | null }>>(
+      `${BASE}/cohorts/build`,
+      size ? { size } : {}
+    );
+    return response.data.data;
+  },
+
+  buildStrategyReviewSample: async (target = 30) => {
+    const response = await api.post<ApiResponse<{ output: string }>>(
+      `${BASE}/strategy-reviews/sample`,
+      { target }
+    );
     return response.data.data;
   },
 
@@ -435,6 +471,13 @@ export const seoAgentApi = {
   ): Promise<SeoAgentIntegrationTestResult> => {
     const response = await api.post<ApiResponse<SeoAgentIntegrationTestResult>>(
       `${BASE}/integrations/test/${service}`
+    );
+    return response.data.data;
+  },
+
+  testAiProvider: async (): Promise<SeoAiSmokeResult> => {
+    const response = await api.post<ApiResponse<SeoAiSmokeResult>>(
+      `${BASE}/integrations/test-ai`
     );
     return response.data.data;
   },

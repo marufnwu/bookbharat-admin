@@ -5,7 +5,8 @@ import { Banner, Badge, Button, Card, CardContent, CardHeader, CardTitle, Checkb
 import { seoAgentApi } from '../../api/seoAgent';
 import { toast } from '../../utils/toast';
 import { WorkspaceError } from './WorkspaceLayout';
-import { agentMode, editsForMode, isOn, modeKeys, type AgentMode, type SettingsValues } from './settingsModes';
+import { agentMode, editsForMode, isOn, type AgentMode, type SettingsValues } from './settingsModes';
+import { hiddenSettingKeys, operatorGroups } from './settingsCatalog';
 import ProtectedProducts from './ProtectedProducts';
 
 const modes = [
@@ -21,17 +22,6 @@ const modeHelp: Record<AgentMode, string> = {
   custom: 'This setup uses advanced automation controls. Pick a mode to switch to a standard setup.',
 };
 
-const labels: Record<string, string> = {
-  dry_run: 'Dry-run mode',
-  tier_1_enabled: 'Allow automatic fixes',
-  tier_2_enabled: 'Allow measured fixes',
-  tier_3_enabled: 'Create drafts',
-  auto_rollback_enabled: 'Automatically roll back changes',
-  pilot_product_ids: 'Pilot product IDs',
-};
-
-const automation = new Set<string>(modeKeys.filter(key => key !== 'enabled'));
-
 function SettingsDisclosure({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <details className="group rounded-xl border border-gray-200 bg-white">
@@ -45,6 +35,7 @@ export default function Settings() {
   const client = useQueryClient();
   const [edits, setEdits] = useState<SettingsValues>({});
   const [showProtected, setShowProtected] = useState(false);
+  const [showDeveloper, setShowDeveloper] = useState(false);
   const query = useQuery({ queryKey: ['seo-agent-settings'], queryFn: seoAgentApi.settings });
   const saved = query.data?.values || {};
   const values = { ...saved, ...edits };
@@ -70,26 +61,39 @@ export default function Settings() {
   if (query.isLoading) return <div className="flex justify-center p-8"><LoadingSpinner /></div>;
   if (query.isError || !query.data) return <WorkspaceError retry={() => query.refetch()} />;
 
-  const fields = Object.entries(query.data.fields)
-    .filter(([key, field]) => !['enabled', 'kill_switch', 'monthly_budget_usd'].includes(key) && field.is_editable !== false)
-    .sort(([a, fieldA], [b, fieldB]) => (labels[a] || fieldA.label || a).localeCompare(labels[b] || fieldB.label || b));
+  const fields = query.data.fields;
+  const visibleKeys = new Set(operatorGroups.flatMap(group => group.fields.map(field => field.key)));
+  const operatorSections = operatorGroups
+    .map(group => ({
+      ...group,
+      fields: group.fields.filter(field => fields[field.key] && fields[field.key].is_editable !== false),
+    }))
+    .filter(group => group.fields.length > 0);
+  const developerFields = Object.entries(fields)
+    .filter(([key, field]) => !hiddenSettingKeys.has(key) && field.is_editable !== false && !visibleKeys.has(key))
+    .sort(([keyA, fieldA], [keyB, fieldB]) => (fieldA.label || keyA).localeCompare(fieldB.label || keyB));
   const setValue = (key: string, value: SettingsValues[string]) => setEdits(current => ({ ...current, [key]: value }));
-  const renderFields = (isAutomation: boolean) => (
-    <div className="grid items-start gap-4 sm:grid-cols-2">
-      {fields.filter(([key]) => automation.has(key) === isAutomation).map(([key, field]) => {
-        const label = labels[key] || field.label || key;
-        const numeric = field.type === 'number';
-        if (field.type === 'boolean' || field.input_type === 'switch') {
-          return <label key={key} className="flex items-start gap-3 text-sm text-gray-800">
-            <Checkbox checked={isOn(values[key])} className="mt-0.5 shrink-0" onCheckedChange={value => setValue(key, value)} />
-            <span>{label}{field.description && <span className="mt-1 block text-xs text-gray-500">{field.description}</span>}</span>
-          </label>;
-        }
 
-        return <Input key={key} label={label} helper={field.description} type={numeric ? 'number' : 'text'}
-          step={numeric ? 'any' : undefined} value={String(values[key] ?? '')}
-          onChange={event => setValue(key, numeric && event.target.value !== '' ? Number(event.target.value) : event.target.value)} />;
-      })}
+  const renderField = (key: string, label: string, description?: string) => {
+    const field = fields[key];
+    if (!field) return null;
+    const numeric = field.type === 'number';
+
+    if (field.type === 'boolean' || field.input_type === 'switch') {
+      return <label key={key} className="flex items-start gap-3 text-sm text-gray-800">
+        <Checkbox checked={isOn(values[key])} className="mt-0.5 shrink-0" onCheckedChange={value => setValue(key, value)} />
+        <span>{label}{description && <span className="mt-1 block text-xs text-gray-500">{description}</span>}</span>
+      </label>;
+    }
+
+    return <Input key={key} label={label} helper={description} type={numeric ? 'number' : 'text'}
+      step={numeric ? 'any' : undefined} value={String(values[key] ?? '')}
+      onChange={event => setValue(key, numeric && event.target.value !== '' ? Number(event.target.value) : event.target.value)} />;
+  };
+
+  const renderFieldGrid = (items: Array<{ key: string; label: string; description?: string }>) => (
+    <div className="grid items-start gap-4 sm:grid-cols-2">
+      {items.map(item => renderField(item.key, item.label, item.description))}
     </div>
   );
 
@@ -143,8 +147,43 @@ export default function Settings() {
               <Checkbox checked={isOn(values.kill_switch)} className="mt-0.5 shrink-0" onCheckedChange={value => setValue('kill_switch', value)} />
             </label>
           </Card>
-          <SettingsDisclosure title="Advanced automation">{renderFields(true)}</SettingsDisclosure>
-          <SettingsDisclosure title="Limits, pilot scope and alerts">{renderFields(false)}</SettingsDisclosure>
+          {operatorSections.map(group => (
+            <SettingsDisclosure key={group.id} title={group.title}>
+              <p className="mb-4 text-sm text-gray-500">{group.description}</p>
+              {renderFieldGrid(group.fields.map(field => ({
+                key: field.key,
+                label: field.label,
+                description: field.description,
+              })))}
+            </SettingsDisclosure>
+          ))}
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <p className="text-sm font-medium text-amber-900">Need to tune the engine?</p>
+            <p className="mt-1 text-xs text-amber-800">
+              Developer settings control AI token limits, opportunity scores, link matching and statistical
+              measurement. Leave these at their defaults unless a technical administrator asks you to change them.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowDeveloper(value => !value)}
+              className="mt-3 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+              aria-expanded={showDeveloper}
+            >
+              {showDeveloper ? 'Hide developer settings' : 'Show developer settings'}
+            </button>
+          </div>
+          {showDeveloper && (
+            <SettingsDisclosure title="Developer settings">
+              <p className="mb-4 text-sm text-gray-500">
+                Advanced engine tuning. Only change these if you are a developer or following support instructions.
+              </p>
+              {renderFieldGrid(developerFields.map(([key, field]) => ({
+                key,
+                label: field.label || key,
+                description: field.description,
+              })))}
+            </SettingsDisclosure>
+          )}
         </fieldset>
       </form>
       <details className="rounded-xl border border-gray-200 bg-white" onToggle={event => setShowProtected(event.currentTarget.open)}>

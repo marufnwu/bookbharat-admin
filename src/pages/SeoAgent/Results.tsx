@@ -1,15 +1,27 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { seoAgentApi } from '../../api/seoAgent';
 import { Banner, Button, Card, CardHeader, CardContent, CardTitle, LoadingSpinner, StatCard } from '../../components';
+import { toast } from '../../utils/toast';
 import WorkspaceLayout, { seoButton, WorkspaceError } from './WorkspaceLayout';
 
 export default function Results() {
+  const queryClient = useQueryClient();
   const measurement = useQuery({ queryKey: ['seo-manager-measurement'], queryFn: () => seoAgentApi.cohortMeasurement(28) });
   const pilot = useMutation({ mutationFn: () => seoAgentApi.preparePilot() });
   const workspace = useQuery({ queryKey: ['seo-workspace', 'results'], queryFn: () => seoAgentApi.workspace() });
   const report = useQuery({ queryKey: ['seo-agent-weekly-report', 28], queryFn: () => seoAgentApi.weeklyReport(28) });
+  const refreshSearch = useMutation({
+    mutationFn: seoAgentApi.runSearchSnapshots,
+    onSuccess: () => {
+      toast.success('Search data refreshed');
+      queryClient.invalidateQueries({ queryKey: ['seo-agent-weekly-report'] });
+      queryClient.invalidateQueries({ queryKey: ['seo-workspace'] });
+      queryClient.invalidateQueries({ queryKey: ['seo-manager-measurement'] });
+    },
+    onError: (error: any) => toast.error(error?.response?.data?.message || 'Could not refresh search data'),
+  });
   return <WorkspaceLayout title="SEO results" description="See Google Search performance, completed fixes, and results from reviewed changes."
     actions={<Link to="/seo-agent/changes" className={seoButton}>Change history</Link>}>
     {workspace.isLoading ? <LoadingSpinner /> : workspace.isError || !workspace.data ? <WorkspaceError retry={() => workspace.refetch()} /> :
@@ -19,11 +31,23 @@ export default function Results() {
         <StatCard className="min-w-0 p-3 sm:p-6" title="Needs review" value={workspace.data.results.needs_review} />
       </div>}
     <Card variant="bordered">
-      <CardHeader><CardTitle as="h2">Google Search performance</CardTitle></CardHeader>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle as="h2">Google Search performance</CardTitle>
+          <Button variant="outline" size="sm" loading={refreshSearch.isPending} onClick={() => refreshSearch.mutate()}>
+            {refreshSearch.isPending ? 'Refreshing search data…' : 'Refresh search data'}
+          </Button>
+        </div>
+      </CardHeader>
       <CardContent className="p-4 sm:p-5">
       {report.isLoading ? <LoadingSpinner /> : report.isError || !report.data ? <WorkspaceError retry={() => report.refetch()} /> : <>
         <p className="mt-2 text-sm text-gray-500">{report.data.from} to {report.data.to}. Newer Google data may still be incomplete.</p>
-        {!report.data.data_quality.has_query_data ? <Banner className="mt-3" tone="neutral" title="Search performance is not available for this period" description="Check the Google Search Console connection and scheduled imports." /> : <dl className="mt-5 grid gap-5 sm:grid-cols-3">
+        {workspace.data?.results.last_search_date && (
+          <p className="mt-1 text-xs text-gray-500">
+            Last successful search import: {new Date(workspace.data.results.last_search_date).toLocaleString()}.
+          </p>
+        )}
+        {!report.data.data_quality.has_query_data ? <Banner className="mt-3" tone="neutral" title="Search performance has not been imported for this period" description={`${report.data.data_quality.note || 'Use Refresh search data to import Search Console data.'}${workspace.data?.checks.search?.created_at ? ` Last successful check: ${new Date(workspace.data.checks.search.created_at).toLocaleString()}.` : ' No search data import has succeeded yet.'}`} /> : <dl className="mt-5 grid gap-5 sm:grid-cols-3">
           {[
             ['non_brand_clicks', 'Clicks from non-brand searches'],
             ['non_brand_impressions', 'Appearances in non-brand searches'],

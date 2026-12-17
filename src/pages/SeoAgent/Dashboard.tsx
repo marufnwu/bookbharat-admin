@@ -254,6 +254,9 @@ const Dashboard: React.FC = () => {
             <h2 className="font-semibold text-gray-900">Action center</h2>
             <p className="mt-0.5 text-sm text-gray-500">
               The next changes are grouped by root cause. Review the batch, not individual rows.
+              <span className="mt-1 block text-xs text-gray-500">
+                <strong>Run audit</strong> checks the site without changing products. <strong>Run orchestrator</strong> creates AI suggestions without publishing. <strong>Refresh Merchant data</strong> syncs Google Merchant issues read-only.
+              </span>
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -373,7 +376,7 @@ const Dashboard: React.FC = () => {
                 {data.recent_runs.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-5 py-8 text-center text-gray-500">
-                      No runs yet. Start a dry-run audit from the command line.
+                      No runs yet. Use Run audit above to check the site.
                     </td>
                   </tr>
                 )}
@@ -382,7 +385,9 @@ const Dashboard: React.FC = () => {
                     <td className="whitespace-nowrap px-5 py-3 text-gray-700">
                       {formatDate(run.started_at)}
                     </td>
-                    <td className="px-5 py-3 text-gray-600">{run.mode}</td>
+                    <td className="px-5 py-3 text-gray-600">
+                      {run.mode === 'dry_run' ? 'Dry run (no changes)' : run.mode === 'live' ? 'Live' : run.mode}
+                    </td>
                     <td className="px-5 py-3">
                       <span
                         className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-medium ${statusStyle(run.status)}`}
@@ -411,7 +416,8 @@ const Dashboard: React.FC = () => {
                   </span>
                 </p>
                 <p>
-                  <span className="font-medium text-gray-800">Mode:</span> {data.last_run.mode}
+                  <span className="font-medium text-gray-800">Mode:</span>{' '}
+                  {data.last_run.mode === 'dry_run' ? 'Dry run (no changes)' : data.last_run.mode === 'live' ? 'Live' : data.last_run.mode}
                 </p>
                 <p>
                   <span className="font-medium text-gray-800">Pages:</span>{' '}

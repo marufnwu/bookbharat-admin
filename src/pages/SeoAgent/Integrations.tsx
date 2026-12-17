@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   BarChart3,
+  Brain,
   CheckCircle2,
   Gauge,
   KeyRound,
@@ -18,20 +19,36 @@ import {
 import { LoadingSpinner } from '../../components';
 import { seoAgentApi } from '../../api/seoAgent';
 import { toast } from '../../utils/toast';
-import type { SeoAgentIntegrationUpdate } from '../../types/seoAgent';
+import type { SeoAgentIntegrationUpdate, SeoAiSmokeResult } from '../../types/seoAgent';
 
-const StatusBadge: React.FC<{ configured: boolean; label?: string }> = ({ configured, label }) => (
+const StatusBadge: React.FC<{ configured: boolean; label?: string; failed?: boolean }> = ({
+  configured,
+  label,
+  failed,
+}) => (
   <span
     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
-      configured
-        ? 'border-green-200 bg-green-50 text-green-700'
-        : 'border-gray-200 bg-gray-50 text-gray-500'
+      failed
+        ? 'border-red-200 bg-red-50 text-red-700'
+        : configured
+          ? 'border-green-200 bg-green-50 text-green-700'
+          : 'border-gray-200 bg-gray-50 text-gray-500'
     }`}
   >
-    {configured ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+    {failed || !configured ? <XCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
     {label || (configured ? 'Configured' : 'Not configured')}
   </span>
 );
+
+type TestableService = 'search-console' | 'ga4' | 'pagespeed' | 'merchant-center';
+type TestState = Partial<Record<TestableService, { ok: boolean; message: string; at: string }>>;
+
+const rawOAuthError = (error?: string | null): string =>
+  !error
+    ? ''
+    : error.toLowerCase().includes('payload is invalid')
+      ? 'The connection request expired or was invalid. Click Connect Google Merchant to try again.'
+      : error;
 
 const Section: React.FC<{
   icon: React.ReactNode;
@@ -88,6 +105,8 @@ const Integrations: React.FC = () => {
   const [clearSlack, setClearSlack] = useState(false);
   const [clearOauthSecret, setClearOauthSecret] = useState(false);
   const [clearServiceAccount, setClearServiceAccount] = useState(false);
+  const [testState, setTestState] = useState<TestState>({});
+  const [aiResult, setAiResult] = useState<SeoAiSmokeResult | null>(null);
 
   const integrationsQuery = useQuery({
     queryKey: ['seo-agent-integrations'],
@@ -139,21 +158,41 @@ const Integrations: React.FC = () => {
   });
 
   const testMutation = useMutation({
-    mutationFn: (service: 'search-console' | 'ga4' | 'pagespeed' | 'merchant-center') =>
-      seoAgentApi.testIntegration(service),
+    mutationFn: (service: TestableService) => seoAgentApi.testIntegration(service),
     onSuccess: (data, service) => {
+      let message = 'Connection OK';
       if (service === 'pagespeed') {
         const score = (data.result?.performanceScore as number | undefined) ?? null;
-        toast.success(score !== null ? `PageSpeed OK (${score}/100)` : 'PageSpeed connection OK');
+        message = score !== null ? `PageSpeed OK (${score}/100)` : 'PageSpeed connection OK';
       } else if (service === 'merchant-center') {
         const result = data.result as { product_issues?: number } | undefined;
-        toast.success(`Merchant Center OK (${result?.product_issues ?? 0} product issues)`);
+        message = `Merchant Center OK (${result?.product_issues ?? 0} product issues)`;
       } else {
-        toast.success(`${service === 'ga4' ? 'GA4' : 'Search Console'} connection OK`);
+        message = `${service === 'ga4' ? 'GA4' : 'Search Console'} connection OK`;
+      }
+      setTestState((prev) => ({ ...prev, [service]: { ok: true, message, at: new Date().toISOString() } }));
+      toast.success(message);
+    },
+    onError: (error: any, service) => {
+      const message = error?.response?.data?.message || 'Connection test failed';
+      setTestState((prev) => ({ ...prev, [service]: { ok: false, message, at: new Date().toISOString() } }));
+      toast.error(message);
+    },
+  });
+
+  const aiTestMutation = useMutation({
+    mutationFn: seoAgentApi.testAiProvider,
+    onSuccess: (result) => {
+      setAiResult(result);
+      if (result.ok) {
+        toast.success(result.summary);
+      } else {
+        toast.error(result.summary);
       }
     },
     onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Connection test failed');
+      const message = error?.response?.data?.message || 'AI test failed';
+      toast.error(message);
     },
   });
 
@@ -191,6 +230,28 @@ const Integrations: React.FC = () => {
 
   const data = integrationsQuery.data;
 
+  const serviceBadge = (service: TestableService, configured: boolean) => {
+    const state = testState[service];
+    return (
+      <StatusBadge
+        configured={configured}
+        failed={state && !state.ok ? true : undefined}
+        label={state ? (state.ok ? 'Test passed' : 'Test failed') : undefined}
+      />
+    );
+  };
+
+  const lastTestNote = (service: TestableService) => {
+    const state = testState[service];
+    if (!state) return null;
+    return (
+      <p className={`mt-2 text-xs ${state.ok ? 'text-green-700' : 'text-red-700'}`}>
+        {state.ok ? 'Last test passed' : 'Last test failed'} at{' '}
+        {new Date(state.at).toLocaleTimeString()}: {state.message}
+      </p>
+    );
+  };
+
   const handleServiceAccountFile = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -210,7 +271,8 @@ const Integrations: React.FC = () => {
             <h1 className="text-2xl font-semibold text-gray-900">Integrations</h1>
           </div>
           <p className="mt-1 text-sm text-gray-500">
-            Search Console, GA4, PageSpeed, Google credentials, and alert destinations.
+            Search Console, GA4, Merchant Center, PageSpeed, AI provider, and alert destinations.
+            “Configured” means credentials are saved — use each Test button to confirm it works.
           </p>
         </div>
         <button
@@ -227,26 +289,28 @@ const Integrations: React.FC = () => {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Search Console</p>
-          <div className="mt-2">
-            <StatusBadge configured={data.configured.search_console} />
-          </div>
+          <div className="mt-2">{serviceBadge('search-console', data.configured.search_console)}</div>
         </div>
         <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">GA4</p>
-          <div className="mt-2">
-            <StatusBadge configured={data.configured.ga4} />
-          </div>
+          <div className="mt-2">{serviceBadge('ga4', data.configured.ga4)}</div>
         </div>
         <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Merchant Center</p>
-          <div className="mt-2">
-            <StatusBadge configured={data.configured.merchant_center} />
-          </div>
+          <div className="mt-2">{serviceBadge('merchant-center', data.configured.merchant_center)}</div>
         </div>
         <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">PageSpeed</p>
+          <div className="mt-2">{serviceBadge('pagespeed', data.configured.pagespeed)}</div>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">AI provider</p>
           <div className="mt-2">
-            <StatusBadge configured={data.configured.pagespeed} />
+            <StatusBadge
+              configured={!!data.ai?.configured}
+              failed={aiResult && !aiResult.ok ? true : undefined}
+              label={aiResult ? (aiResult.ok ? 'Test passed' : 'Test failed') : undefined}
+            />
           </div>
         </div>
         <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
@@ -273,7 +337,7 @@ const Integrations: React.FC = () => {
         icon={<Search className="h-5 w-5" />}
         title="Site and Search Console"
         description="The public site URL and the exact Search Console property string."
-        status={<StatusBadge configured={data.configured.search_console} />}
+        status={serviceBadge('search-console', data.configured.search_console)}
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Public site URL" hint="Used for sitemap crawling, PageSpeed, and URL resolution.">
@@ -308,9 +372,10 @@ const Integrations: React.FC = () => {
             className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             {testMutation.isPending && testMutation.variables === 'search-console'
-              ? 'Testing…'
+              ? 'Testingâ€¦'
               : 'Test Search Console'}
           </button>
+          {lastTestNote('search-console')}
         </div>
       </Section>
 
@@ -318,7 +383,7 @@ const Integrations: React.FC = () => {
         icon={<BarChart3 className="h-5 w-5" />}
         title="GA4"
         description="The GA4 property used for organic-session reports."
-        status={<StatusBadge configured={data.configured.ga4} />}
+        status={serviceBadge('ga4', data.configured.ga4)}
       >
         <div className="max-w-md">
           <Field label="GA4 property ID" hint="Numeric ID or properties/123456789.">
@@ -349,7 +414,7 @@ const Integrations: React.FC = () => {
         icon={<Store className="h-5 w-5" />}
         title="Merchant Center"
         description="Read-only account and product diagnostics through the Content API for Shopping."
-        status={<StatusBadge configured={data.configured.merchant_center} />}
+        status={serviceBadge('merchant-center', data.configured.merchant_center)}
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Merchant Center ID" hint="The numeric Merchant Center account ID.">
@@ -485,6 +550,7 @@ const Integrations: React.FC = () => {
               : 'Test Merchant Center'}
           </button>
         </div>
+        {lastTestNote('merchant-center')}
 
         {data.oauth.status && (
           <div
@@ -502,7 +568,85 @@ const Integrations: React.FC = () => {
                 Registered: {new Date(data.oauth.registered_at).toLocaleString()}
               </p>
             )}
-            {data.oauth.error && <p className="mt-1 break-words text-xs">{data.oauth.error}</p>}
+            {data.oauth.error && <p className="mt-1 break-words text-xs">{rawOAuthError(data.oauth.error)}</p>}
+            {data.oauth.status !== 'registered' && (
+              <p className="mt-2 text-xs">
+                Your Merchant Center diagnostics still work through the service account. Click
+                Connect Google Merchant above to start a fresh connection request.
+              </p>
+            )}
+          </div>
+        )}
+      </Section>
+
+      <Section
+        icon={<Brain className="h-5 w-5" />}
+        title="AI provider"
+        description="Model used for strategy assessments and Bengali copy drafts. Run Test AI to verify the provider answers and generated copy passes validation."
+        status={
+          <StatusBadge
+            configured={!!data.ai?.configured}
+            failed={aiResult && !aiResult.ok ? true : undefined}
+            label={aiResult ? (aiResult.ok ? 'Test passed' : 'Test failed') : undefined}
+          />
+        }
+      >
+        {data.ai?.configured ? (
+          <div className="space-y-1 text-sm text-gray-700">
+            {data.ai.providers.map((provider) => (
+              <p key={provider.id}>
+                <span className="font-medium">{provider.display_name || provider.name}</span>
+                {provider.model ? ` - ${provider.model}` : ''}
+                {provider.is_default && (
+                  <span className="ml-2 rounded border border-green-200 bg-green-50 px-1.5 py-0.5 text-xs text-green-700">
+                    Default
+                  </span>
+                )}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            No enabled AI provider is saved. The agent can still audit, but it cannot write
+            strategy assessments or copy drafts. Add a provider in AI settings.
+          </p>
+        )}
+
+        <div>
+          <button
+            type="button"
+            onClick={() => aiTestMutation.mutate()}
+            disabled={aiTestMutation.isPending}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            {aiTestMutation.isPending ? 'Testing AI...' : 'Test AI'}
+          </button>
+        </div>
+
+        {aiResult && (
+          <div
+            className={`rounded-lg border p-3 text-sm ${
+              aiResult.ok
+                ? 'border-green-200 bg-green-50 text-green-800'
+                : 'border-red-200 bg-red-50 text-red-800'
+            }`}
+          >
+            <p className="font-medium">{aiResult.summary}</p>
+            <ul className="mt-2 space-y-1 text-xs">
+              {aiResult.checks.map((check) => (
+                <li key={check.name} className="flex gap-2">
+                  {check.ok ? (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>
+                    <span className="font-medium">{check.name}:</span>{' '}
+                    {check.detail || (check.ok ? 'Passed' : 'Failed')}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </Section>
@@ -511,7 +655,7 @@ const Integrations: React.FC = () => {
         icon={<Gauge className="h-5 w-5" />}
         title="PageSpeed"
         description="Core Web Vitals and Lighthouse performance."
-        status={<StatusBadge configured={data.configured.pagespeed} />}
+        status={serviceBadge('pagespeed', data.configured.pagespeed)}
       >
         <div className="max-w-md space-y-3">
           <Field
@@ -550,9 +694,10 @@ const Integrations: React.FC = () => {
             className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             {testMutation.isPending && testMutation.variables === 'pagespeed'
-              ? 'Testing…'
+              ? 'Testingâ€¦'
               : 'Test PageSpeed'}
           </button>
+          {lastTestNote('pagespeed')}
         </div>
       </Section>
 

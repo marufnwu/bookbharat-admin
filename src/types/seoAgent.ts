@@ -29,6 +29,7 @@ export interface SeoIssueGroup {
   issues: number;
   products: number;
   severity: string;
+  last_seen?: string | null;
 }
 
 /**
@@ -145,6 +146,18 @@ export interface SeoStrategyReviewFeed {
   summary: SeoStrategyReviewSummary;
 }
 
+export interface SeoIssueProduct {
+  id: number;
+  name: string;
+  slug: string | null;
+  url: string | null;
+  edit_url: string;
+  image_url: string | null;
+  image_width: number | null;
+  image_height: number | null;
+  is_active: boolean;
+}
+
 export interface SeoIssue {
   id: number;
   fingerprint: string;
@@ -162,6 +175,8 @@ export interface SeoIssue {
   occurrences: number;
   evidence_json: Record<string, unknown> | null;
   priority_score: number;
+  issue_label?: string;
+  product?: SeoIssueProduct | null;
   /** Present when the strategist assessed this issue. */
   strategy?: SeoStrategyAssessment | null;
 }
@@ -416,6 +431,17 @@ export interface SeoAgentIntegrations {
     slack: boolean;
     email: boolean;
   };
+  ai?: {
+    configured: boolean;
+    providers: Array<{
+      id: number;
+      name: string;
+      display_name: string | null;
+      model: string;
+      is_default: boolean;
+      priority: number;
+    }>;
+  };
 }
 
 export interface SeoAgentIntegrationUpdate {
@@ -442,6 +468,26 @@ export interface SeoAgentIntegrationTestResult {
   ok: boolean;
   rows?: number;
   result?: Record<string, unknown>;
+}
+
+export interface SeoAiSmokeResult {
+  configured: boolean;
+  providers: Array<{
+    id: number;
+    name: string;
+    display_name: string | null;
+    model: string;
+    is_default: boolean;
+    priority: number;
+  }>;
+  checks: Array<{
+    name: string;
+    ok: boolean;
+    detail?: string;
+    sample?: unknown;
+  }>;
+  ok: boolean;
+  summary: string;
 }
 
 export interface SeoAgentDashboard {

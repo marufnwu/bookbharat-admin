@@ -342,6 +342,17 @@ const SeoAgentStrategyReview: React.FC = () => {
     },
   });
 
+  const sampleMutation = useMutation({
+    mutationFn: () => seoAgentApi.buildStrategyReviewSample(30),
+    onSuccess: () => {
+      toast.success('Review sample refreshed');
+      queryClient.invalidateQueries({ queryKey: ['seo-agent-strategy-reviews'] });
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Could not build a review sample');
+    },
+  });
+
   return (
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -402,10 +413,19 @@ const SeoAgentStrategyReview: React.FC = () => {
           <p className="text-sm font-medium text-gray-700">
             {status === 'pending' ? 'Nothing awaiting review.' : 'No case has been reviewed yet.'}
           </p>
-          <p className="mt-1 text-sm text-gray-500">
-            Run <code>php artisan seo:strategy-review</code> to build a stratified sample and
-            pre-score it. Reviews appear here once a sample exists.
+          <p className="mx-auto mt-1 max-w-lg text-sm text-gray-500">
+            Build a sample of strategy decisions to review. The sample is pre-scored automatically,
+            but only a person's verdict validates it. This needs at least some strategy assessments
+            already recorded.
           </p>
+          <button
+            type="button"
+            onClick={() => sampleMutation.mutate()}
+            disabled={sampleMutation.isPending}
+            className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+          >
+            {sampleMutation.isPending ? 'Building sample…' : 'Build review sample'}
+          </button>
         </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">

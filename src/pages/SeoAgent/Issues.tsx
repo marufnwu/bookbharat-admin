@@ -100,57 +100,91 @@ const StrategyAssessment: React.FC<{ strategy: NonNullable<SeoIssue['strategy']>
   );
 };
 
-const IssueRow: React.FC<{ issue: SeoIssue }> = ({ issue }) => (
-  <tr className="align-top">
-    <td className="px-4 py-2">
-      <p className="font-medium text-gray-800">{issue.type}</p>
-      <p className="mt-0.5 text-xs text-gray-500">
-        {issue.entity_type}
-        {issue.entity_id ? ` #${issue.entity_id}` : ''}
-      </p>
-      {issue.strategy && <StrategyAssessment strategy={issue.strategy} />}
-      {issue.evidence_json && (
-        <details className="mt-1">
-          <summary className="cursor-pointer text-xs font-medium text-primary-600">Evidence</summary>
-          <pre className="mt-1 max-w-md overflow-auto rounded bg-gray-50 p-2 text-[11px] text-gray-700">
-            {JSON.stringify(issue.evidence_json, null, 2)}
-          </pre>
-        </details>
-      )}
-    </td>
-    <td className="max-w-xs px-4 py-2">
-      {issue.url ? (
-        <a href={issue.url} target="_blank" rel="noreferrer" className="break-all text-xs text-primary-600 hover:underline">
-          {issue.url}
-        </a>
-      ) : (
-        <span className="text-xs text-gray-400">—</span>
-      )}
-    </td>
-    <td className={`px-4 py-2 text-xs font-medium ${severityClass[issue.severity] || ''}`}>
-      {issue.severity}
-    </td>
-    <td className="px-4 py-2 text-xs text-gray-600">{issue.occurrences}</td>
-  </tr>
-);
+const IssueRow: React.FC<{ issue: SeoIssue }> = ({ issue }) => {
+  const product = issue.product;
+  return (
+    <tr className="align-top">
+      <td className="px-4 py-2">
+        <div className="flex items-start gap-2">
+          {product?.image_url && (
+            <img src={product.image_url} alt="" className="h-10 w-7 shrink-0 rounded border border-gray-200 object-cover" loading="lazy" />
+          )}
+          <div>
+            <p className="font-medium text-gray-800">{issue.issue_label || issue.type.replace(/_/g, ' ')}</p>
+            {product ? (
+              <a href={product.edit_url} className="mt-0.5 block text-xs font-medium text-primary-700 hover:underline">
+                {product.name}
+              </a>
+            ) : (
+              <p className="mt-0.5 text-xs text-gray-500">
+                {issue.entity_type}
+                {issue.entity_id ? ` #${issue.entity_id}` : ''}
+              </p>
+            )}
+            {product && (
+              <p className="text-[11px] text-gray-400">
+                Product #{product.id}
+                {product.image_width && product.image_height ? ` · ${product.image_width} × ${product.image_height} px` : ''}
+              </p>
+            )}
+            <p className="mt-0.5 font-mono text-[10px] text-gray-400">{issue.type}</p>
+          </div>
+        </div>
+        {issue.strategy && <StrategyAssessment strategy={issue.strategy} />}
+        {issue.evidence_json && (
+          <details className="mt-1">
+            <summary className="cursor-pointer text-xs font-medium text-primary-600">Technical evidence</summary>
+            <pre className="mt-1 max-w-md overflow-auto rounded bg-gray-50 p-2 text-[11px] text-gray-700">
+              {JSON.stringify(issue.evidence_json, null, 2)}
+            </pre>
+          </details>
+        )}
+      </td>
+      <td className="max-w-xs px-4 py-2">
+        {product?.url ? (
+          <a href={product.url} target="_blank" rel="noreferrer" className="break-all text-xs text-primary-600 hover:underline">
+            View on storefront
+          </a>
+        ) : issue.url ? (
+          <a href={issue.url} target="_blank" rel="noreferrer" className="break-all text-xs text-primary-600 hover:underline">
+            {issue.url}
+          </a>
+        ) : (
+          <span className="text-xs text-gray-400">—</span>
+        )}
+      </td>
+      <td className={`px-4 py-2 text-xs font-medium ${severityClass[issue.severity] || ''}`}>
+        {issue.severity}
+      </td>
+      <td className="px-4 py-2 text-xs text-gray-600">{issue.occurrences}</td>
+    </tr>
+  );
+};
 
 const GroupCard: React.FC<{
   group: SeoIssueGroup;
   onRun: () => void;
   running: boolean;
-}> = ({ group, onRun, running }) => {
+  onMarked: (actionId: number, label: string, updated: number) => void;
+}> = ({ group, onRun, running, onMarked }) => {
   const [expanded, setExpanded] = useState(false);
   const [preview, setPreview] = useState<SeoIssue[]>([]);
   const [loadingPreview, setLoadingPreview] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [reason, setReason] = useState('');
   const queryClient = useQueryClient();
   const falsePositiveMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (note: string) =>
       seoAgentApi.markGroupFalsePositive(
         group.group_key,
-        group.group_key.startsWith('merchant_') ? 'merchant' : 'organic'
+        group.group_key.startsWith('merchant_') ? 'merchant' : 'organic',
+        note || undefined
       ),
     onSuccess: (data) => {
-      toast.success(`${data.updated} issues marked as false positive`);
+      setConfirmOpen(false);
+      setReason('');
+      onMarked(data.action_id, group.label, data.updated);
+      toast.success(`${data.updated} issues marked as false positive. Use Undo to restore.`);
       queryClient.invalidateQueries({ queryKey: ['seo-agent-issue-groups'] });
       queryClient.invalidateQueries({ queryKey: ['seo-agent-dashboard'] });
     },
@@ -236,7 +270,7 @@ const GroupCard: React.FC<{
           {group.actionability === 'manual' && (
             <button
               type="button"
-              onClick={() => falsePositiveMutation.mutate()}
+              onClick={() => setConfirmOpen(true)}
               disabled={falsePositiveMutation.isPending}
               className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
             >
@@ -245,6 +279,51 @@ const GroupCard: React.FC<{
           )}
         </div>
       </div>
+
+      {confirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="false-positive-title">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+            <h3 id="false-positive-title" className="text-lg font-semibold text-gray-900">
+              Hide this issue group?
+            </h3>
+            <p className="mt-2 text-sm text-gray-600">
+              This will mark <span className="font-semibold">{group.issues} issues</span> across{' '}
+              <span className="font-semibold">{group.products} products</span> in “{group.label}” as false positive and remove them from the open queue. You can undo this straight away.
+            </p>
+            <label className="mt-4 block text-sm font-medium text-gray-800">
+              Reason (optional)
+              <textarea
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                rows={2}
+                placeholder="Why is this group not a real issue?"
+                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmOpen(false);
+                  setReason('');
+                }}
+                disabled={falsePositiveMutation.isPending}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => falsePositiveMutation.mutate(reason.trim())}
+                disabled={falsePositiveMutation.isPending}
+                className="rounded-lg bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+              >
+                {falsePositiveMutation.isPending ? 'Saving…' : 'Mark as false positive'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {expanded && (
         <div className="overflow-x-auto border-t border-gray-100">
@@ -277,7 +356,19 @@ const GroupCard: React.FC<{
 
 const Issues: React.FC = () => {
   const [source, setSource] = useState<'all' | 'organic' | 'merchant'>('all');
+  const [undoAction, setUndoAction] = useState<{ actionId: number; label: string; updated: number } | null>(null);
   const queryClient = useQueryClient();
+
+  const restoreMutation = useMutation({
+    mutationFn: (actionId: number) => seoAgentApi.restoreGroupFalsePositive(actionId),
+    onSuccess: (result) => {
+      toast.success(`${result.restored} issues restored to open.`);
+      setUndoAction(null);
+      queryClient.invalidateQueries({ queryKey: ['seo-agent-issue-groups'] });
+      queryClient.invalidateQueries({ queryKey: ['seo-agent-dashboard'] });
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Could not undo this action'),
+  });
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['seo-agent-issue-groups', source],
@@ -365,6 +456,40 @@ const Issues: React.FC = () => {
         </div>
       </div>
 
+      {undoAction && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          <span>
+            Marked {undoAction.updated} issues in “{undoAction.label}” as false positive.
+          </span>
+          <button
+            type="button"
+            onClick={() => restoreMutation.mutate(undoAction.actionId)}
+            disabled={restoreMutation.isPending}
+            className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 disabled:opacity-50"
+          >
+            {restoreMutation.isPending ? 'Restoring…' : 'Undo'}
+          </button>
+        </div>
+      )}
+
+      {(() => {
+        const latest = data.reduce<string | null>((max, group) => {
+          if (!group.last_seen) return max;
+          return !max || new Date(group.last_seen) > new Date(max) ? group.last_seen : max;
+        }, null);
+        const days = latest ? Math.floor((Date.now() - new Date(latest).getTime()) / 86_400_000) : null;
+        if (!latest || days === null || days < 7) return null;
+        return (
+          <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              Issue data was last checked on {new Date(latest).toLocaleDateString()} ({days} days ago).
+              Run an audit or refresh before acting on these counts.
+            </p>
+          </div>
+        );
+      })()}
+
       <div className="flex gap-2">
         {(['all', 'organic', 'merchant'] as const).map((value) => (
           <button
@@ -394,6 +519,7 @@ const Issues: React.FC = () => {
             group={group}
             running={running}
             onRun={() => auditMutation.mutate()}
+            onMarked={(actionId, label, updated) => setUndoAction({ actionId, label, updated })}
           />
         ))}
       </div>

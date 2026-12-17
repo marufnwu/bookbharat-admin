@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Brain, ExternalLink, RefreshCw } from 'lucide-react';
 import { LoadingSpinner } from '../../components';
@@ -209,10 +210,25 @@ const SeoAgentStrategy: React.FC = () => {
       ) : assessments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-8 text-center">
           <p className="text-sm font-medium text-gray-700">No assessments yet.</p>
-          <p className="mt-1 text-sm text-gray-500">
-            The strategist runs during an orchestrated pass, once a model provider is configured.
-            With no provider, the agent behaves as it did before and no assessment is recorded.
+          <p className="mx-auto mt-1 max-w-xl text-sm text-gray-500">
+            The AI strategist runs during an orchestrated pass. If the agent is paused or has not
+            been run yet, no assessments are recorded. Check the agent mode in Settings, then run
+            a draft pass from the SEO tools page.
           </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Link
+              to="/seo-agent/settings"
+              className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              Open settings
+            </Link>
+            <Link
+              to="/seo-agent/advanced"
+              className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800"
+            >
+              Open SEO tools
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">

@@ -36,6 +36,16 @@ export default function Tasks() {
   const busy = query.isLoading || query.isPlaceholderData;
   const firstCheck = owner === 'product' && !status && !data?.checks.website && !data?.checks.merchant;
   const runChecks = () => refresh.mutate(undefined);
+  const latestCheck = data
+    ? Object.values(data.checks)
+        .filter((check): check is { status: string; created_at: string } => !!check?.created_at)
+        .map((check) => check.created_at)
+        .sort()
+        .at(-1) || null
+    : null;
+  const staleDays = latestCheck
+    ? Math.floor((Date.now() - new Date(latestCheck).getTime()) / 86_400_000)
+    : null;
 
   return (
     <WorkspaceLayout title="SEO tasks" description="Open a task, make the fix, then save and recheck.">
@@ -43,6 +53,14 @@ export default function Tasks() {
         <Banner tone="info" title={`${data.pending_reviews} ${data.pending_reviews === 1 ? 'draft' : 'drafts'} ready to review`}
           action={<Link className={seoButton} to="/seo-agent/review">Review drafts</Link>} />
       ) : null}
+      {latestCheck && staleDays !== null && staleDays >= 7 && (
+        <Banner
+          tone="warning"
+          title={`Task data may be out of date (last checked ${staleDays} days ago)`}
+          description={`Last successful check: ${readableDate(latestCheck)}. Some issues may already be fixed or new ones may be missing.`}
+          action={<Button variant="outline" onClick={runChecks} loading={checking}>Run checks</Button>}
+        />
+      )}
       {(status === 'failed' || status === 'incomplete') && <Banner tone="warning" title="Some checks could not finish"
         description="Tasks may be out of date. If the check fails again, ask your administrator to check the Google connections and background worker."
         action={<Button variant="outline" onClick={runChecks}>Retry checks</Button>} />}

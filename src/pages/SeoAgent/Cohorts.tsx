@@ -89,6 +89,31 @@ const Cohorts: React.FC = () => {
     retireMutation.mutate({ id, notes });
   };
 
+  const buildCohortMutation = useMutation({
+    mutationFn: () => seoAgentApi.buildCohort(),
+    onSuccess: () => {
+      toast.success('Cohort built and ready for review');
+      queryClient.invalidateQueries({ queryKey: ['seo-agent-cohorts'] });
+      queryClient.invalidateQueries({ queryKey: ['seo-agent-gates'] });
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Could not build a cohort');
+    },
+  });
+
+  const refreshSearchMutation = useMutation({
+    mutationFn: seoAgentApi.runSearchSnapshots,
+    onSuccess: () => {
+      toast.success('Search data refreshed');
+      queryClient.invalidateQueries({ queryKey: ['seo-agent-weekly-report'] });
+      queryClient.invalidateQueries({ queryKey: ['seo-agent-cohort-measurement'] });
+      queryClient.invalidateQueries({ queryKey: ['seo-workspace'] });
+    },
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || 'Could not refresh search data');
+    },
+  });
+
   const renderGate = (gate: SeoRolloutGate) => {
     const open = gate.open;
 
@@ -170,14 +195,35 @@ const Cohorts: React.FC = () => {
       <div className="rounded-xl border border-gray-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold text-gray-900">Cohorts</h2>
-          <span className="text-xs text-gray-500">Draft cohorts are not used for drafting until approved.</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-gray-500">Draft cohorts are not used for drafting until approved.</span>
+            <button
+              type="button"
+              onClick={() => buildCohortMutation.mutate()}
+              disabled={buildCohortMutation.isPending}
+              className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+            >
+              {buildCohortMutation.isPending ? 'Building cohort…' : 'Build cohort'}
+            </button>
+          </div>
         </div>
 
         {cohorts.length === 0 ? (
-          <p className="mt-3 text-sm text-gray-600">
-            No cohort has been built. Run <code className="rounded bg-gray-100 px-1">php artisan seo:build-cohort</code> to
-            create one from the opportunity report.
-          </p>
+          <div className="mt-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 p-4 text-sm text-gray-600">
+            <p className="font-medium text-gray-700">No cohort has been built yet.</p>
+            <p className="mt-1">
+              A cohort is the group of pages the AI may work on. Build one from the latest search
+              opportunity data, then review and approve it before drafting starts.
+            </p>
+            <button
+              type="button"
+              onClick={() => buildCohortMutation.mutate()}
+              disabled={buildCohortMutation.isPending}
+              className="mt-3 rounded-lg bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+            >
+              {buildCohortMutation.isPending ? 'Building cohort…' : 'Build cohort'}
+            </button>
+          </div>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-100 text-sm">
@@ -246,11 +292,21 @@ const Cohorts: React.FC = () => {
               why instead of showing a zero.
             </p>
           </div>
-          {weeklyQuery.data && (
-            <span className="text-xs text-gray-500">
-              {weeklyQuery.data.from} → {weeklyQuery.data.to}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {weeklyQuery.data && (
+              <span className="text-xs text-gray-500">
+                {weeklyQuery.data.from} to {weeklyQuery.data.to}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => refreshSearchMutation.mutate()}
+              disabled={refreshSearchMutation.isPending}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              {refreshSearchMutation.isPending ? 'Refreshing search data…' : 'Refresh search data'}
+            </button>
+          </div>
         </div>
 
         {weeklyQuery.isLoading ? (
