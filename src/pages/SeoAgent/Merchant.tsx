@@ -330,7 +330,7 @@ const Merchant: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <Store className="h-6 w-6 text-primary-600" />
-            <h1 className="text-2xl font-semibold text-gray-900">Merchant Center</h1>
+            <h1 className="text-2xl font-semibold text-gray-900">Google Shopping issues</h1>
           </div>
           <p className="mt-1 text-sm text-gray-500">
             Product eligibility issues. Policy and account issues are manual review, never auto-applied.

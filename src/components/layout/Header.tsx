@@ -52,9 +52,20 @@ export const Header: React.FC<HeaderProps> = ({
 
     const seoLabels: Record<string, string> = {
       '/seo-agent': 'SEO Agent',
-      '/seo-agent/review': 'Drafts',
-      '/seo-agent/advanced': 'Tools',
-      '/seo-agent/advanced/dashboard': 'Technical dashboard',
+      '/seo-agent/review': 'Review',
+      '/seo-agent/results': 'Results',
+      '/seo-agent/advanced': 'Settings & tools',
+      '/seo-agent/advanced/dashboard': 'System health',
+      '/seo-agent/issues': 'All issues',
+      '/seo-agent/merchant': 'Google Shopping issues',
+      '/seo-agent/proposals': 'Change proposals',
+      '/seo-agent/changes': 'Change history',
+      '/seo-agent/strategy': 'AI recommendations',
+      '/seo-agent/strategy-review': 'Check AI recommendations',
+      '/seo-agent/cohorts': 'Pilot tests and safety limits',
+      '/seo-agent/integrations': 'Connections',
+      '/seo-agent/settings': 'SEO agent settings',
+      '/seo-agent/docs': 'Operator guide',
     };
 
     pathParts.forEach((part, index) => {

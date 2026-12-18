@@ -164,7 +164,7 @@ const Dashboard: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <Bot className="h-6 w-6 text-primary-600" />
-            <h1 className="text-2xl font-semibold text-gray-900">AI SEO Agent</h1>
+            <h1 className="text-2xl font-semibold text-gray-900">System health</h1>
           </div>
           <p className="mt-1 text-sm text-gray-500">
             Read-only audit state, issue queue, budget, and integration health.

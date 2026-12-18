@@ -176,6 +176,14 @@ export interface SeoIssue {
   evidence_json: Record<string, unknown> | null;
   priority_score: number;
   issue_label?: string;
+  guidance?: {
+    title: string;
+    why: string;
+    action: string;
+    owner: string;
+    owner_label: string;
+    destinations: string[];
+  } | null;
   product?: SeoIssueProduct | null;
   /** Present when the strategist assessed this issue. */
   strategy?: SeoStrategyAssessment | null;

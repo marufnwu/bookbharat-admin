@@ -85,7 +85,7 @@ const Changes: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900">SEO changes</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Change history</h1>
           <p className="mt-1 text-sm text-gray-500">
             Every applied change with its before/after values, verification state, and rollback control.
           </p>

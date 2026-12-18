@@ -51,6 +51,9 @@ import {
   Clock,
   LayoutDashboard,
   Bot,
+  ClipboardList,
+  ClipboardCheck,
+  Settings2,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useAuthStore } from '../../store/authStore';
@@ -235,6 +238,12 @@ export const navigation: NavigationItem[] = [
     name: 'SEO Agent',
     href: '/seo-agent',
     icon: Bot,
+    children: [
+      { name: 'Tasks', href: '/seo-agent', icon: ClipboardList },
+      { name: 'Review', href: '/seo-agent/review', icon: ClipboardCheck },
+      { name: 'Results', href: '/seo-agent/results', icon: TrendingUp },
+      { name: 'Settings & tools', href: '/seo-agent/advanced', icon: Settings2 },
+    ],
   },
 
   // System
@@ -312,9 +321,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       });
     walk(visibleNavigation);
     const matches = leaves
-      .filter((h) => location.pathname === h || location.pathname.startsWith(h + '/'))
+      .filter((h) => {
+        if (h === '/seo-agent') {
+          return location.pathname === '/seo-agent' || location.pathname.startsWith('/seo-agent/tasks/');
+        }
+        return location.pathname === h || location.pathname.startsWith(h + '/');
+      })
       .sort((a, b) => b.length - a.length);
-    return matches[0] ?? null;
+    if (matches[0]) return matches[0];
+    // Tool pages under /seo-agent (connections, settings, merchant, etc.) live
+    // beneath the "Settings & tools" child in the sidebar.
+    if (location.pathname.startsWith('/seo-agent/')) return '/seo-agent/advanced';
+    return null;
   }, [location.pathname, visibleNavigation]);
 
   const isCurrentPath = (href: string) => activeHref === href;

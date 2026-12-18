@@ -344,8 +344,8 @@ const SeoAgentStrategyReview: React.FC = () => {
 
   const sampleMutation = useMutation({
     mutationFn: () => seoAgentApi.buildStrategyReviewSample(30),
-    onSuccess: () => {
-      toast.success('Review sample refreshed');
+    onSuccess: (result) => {
+      toast.success(result.message || 'Review sample refreshed');
       queryClient.invalidateQueries({ queryKey: ['seo-agent-strategy-reviews'] });
     },
     onError: (error: any) => {
@@ -359,7 +359,7 @@ const SeoAgentStrategyReview: React.FC = () => {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold text-gray-900">
             <ShieldQuestion size={22} />
-            Strategy review
+            Check AI recommendations
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-gray-600">
             Decide whether each strategy recommendation was right. This is the only input that can

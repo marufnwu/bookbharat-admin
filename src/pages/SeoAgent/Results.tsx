@@ -1,27 +1,17 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { seoAgentApi } from '../../api/seoAgent';
 import { Banner, Button, Card, CardHeader, CardContent, CardTitle, LoadingSpinner, StatCard } from '../../components';
-import { toast } from '../../utils/toast';
 import WorkspaceLayout, { seoButton, WorkspaceError } from './WorkspaceLayout';
+import { useSearchRefresh } from './useSearchRefresh';
 
 export default function Results() {
-  const queryClient = useQueryClient();
   const measurement = useQuery({ queryKey: ['seo-manager-measurement'], queryFn: () => seoAgentApi.cohortMeasurement(28) });
   const pilot = useMutation({ mutationFn: () => seoAgentApi.preparePilot() });
   const workspace = useQuery({ queryKey: ['seo-workspace', 'results'], queryFn: () => seoAgentApi.workspace() });
   const report = useQuery({ queryKey: ['seo-agent-weekly-report', 28], queryFn: () => seoAgentApi.weeklyReport(28) });
-  const refreshSearch = useMutation({
-    mutationFn: seoAgentApi.runSearchSnapshots,
-    onSuccess: () => {
-      toast.success('Search data refreshed');
-      queryClient.invalidateQueries({ queryKey: ['seo-agent-weekly-report'] });
-      queryClient.invalidateQueries({ queryKey: ['seo-workspace'] });
-      queryClient.invalidateQueries({ queryKey: ['seo-manager-measurement'] });
-    },
-    onError: (error: any) => toast.error(error?.response?.data?.message || 'Could not refresh search data'),
-  });
+  const refreshSearch = useSearchRefresh();
   return <WorkspaceLayout title="SEO results" description="See Google Search performance, completed fixes, and results from reviewed changes."
     actions={<Link to="/seo-agent/changes" className={seoButton}>Change history</Link>}>
     {workspace.isLoading ? <LoadingSpinner /> : workspace.isError || !workspace.data ? <WorkspaceError retry={() => workspace.refetch()} /> :
@@ -34,7 +24,7 @@ export default function Results() {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle as="h2">Google Search performance</CardTitle>
-          <Button variant="outline" size="sm" loading={refreshSearch.isPending} onClick={() => refreshSearch.mutate()}>
+          <Button variant="outline" size="sm" loading={refreshSearch.isPending} onClick={() => refreshSearch.start()}>
             {refreshSearch.isPending ? 'Refreshing search data…' : 'Refresh search data'}
           </Button>
         </div>

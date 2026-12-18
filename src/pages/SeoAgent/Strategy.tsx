@@ -134,7 +134,7 @@ const SeoAgentStrategy: React.FC = () => {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold text-gray-900">
             <Brain size={22} />
-            Strategy assessments
+            AI recommendations
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-gray-600">
             What the AI concluded about individual pages, and why. A recommendation of{' '}

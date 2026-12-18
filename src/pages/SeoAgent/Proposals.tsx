@@ -104,7 +104,7 @@ const Proposals: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <ClipboardCheck className="h-6 w-6 text-primary-600" />
-            <h1 className="text-2xl font-semibold text-gray-900">Tier 3 proposals</h1>
+            <h1 className="text-2xl font-semibold text-gray-900">Change proposals</h1>
           </div>
           <p className="mt-1 text-sm text-gray-500">
             Human review queue for slug, redirect, canonical, content, indexing, and other high-risk changes.

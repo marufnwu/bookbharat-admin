@@ -240,10 +240,24 @@ export const seoAgentApi = {
   },
 
   runSearchSnapshots: async () => {
-    const response = await api.post<ApiResponse<{ metrics: string; queries: string }>>(
+    const response = await api.post<ApiResponse<{
+      id?: string;
+      status: 'queued' | 'running' | 'completed' | 'failed';
+      message?: string;
+      updated_at?: string;
+    }>>(
       `${BASE}/run/search-snapshots`
     );
-    return response.data.data;
+    return { ...response.data.data, message: response.data.message };
+  },
+
+  searchSnapshotStatus: async () => {
+    const response = await api.get<ApiResponse<{
+      status: 'idle' | 'queued' | 'running' | 'completed' | 'failed';
+      message?: string;
+      updated_at?: string;
+    }>>(`${BASE}/run/search-snapshots/status`);
+    return { ...response.data.data, message: response.data.message };
   },
 
   buildCohort: async (size?: number) => {
@@ -251,15 +265,18 @@ export const seoAgentApi = {
       `${BASE}/cohorts/build`,
       size ? { size } : {}
     );
-    return response.data.data;
+    return { ...response.data.data, message: response.data.message };
   },
 
   buildStrategyReviewSample: async (target = 30) => {
-    const response = await api.post<ApiResponse<{ output: string }>>(
+    const response = await api.post<ApiResponse<{
+      output: string;
+      summary: Record<string, unknown> | null;
+    }>>(
       `${BASE}/strategy-reviews/sample`,
       { target }
     );
-    return response.data.data;
+    return { ...response.data.data, message: response.data.message };
   },
 
   growthHealth: async (): Promise<GrowthHealth> => {

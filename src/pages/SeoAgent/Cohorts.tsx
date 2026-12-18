@@ -5,6 +5,7 @@ import { LoadingSpinner } from '../../components';
 import { seoAgentApi } from '../../api/seoAgent';
 import { toast } from '../../utils/toast';
 import type { SeoRolloutGate } from '../../types/seoAgent';
+import { useSearchRefresh } from './useSearchRefresh';
 
 /**
  * Tier A cohort review, measured performance, and rollout gate status.
@@ -14,10 +15,10 @@ import type { SeoRolloutGate } from '../../types/seoAgent';
  * decisions backed by stored evidence, so they belong on one screen.
  */
 const GATE_LABELS: Record<string, string> = {
-  drafts: 'Gate 1 — reviewed drafts',
-  automation: 'Gate 2 — auto-apply',
-  widen: 'Gate 3 — widen beyond pilot',
-  stop: 'Gate 4 — stop condition',
+  drafts: 'Check 1: enough drafts reviewed',
+  automation: 'Check 2: ready for automatic changes',
+  widen: 'Check 3: ready to widen the test',
+  stop: 'Stop condition',
 };
 
 const verdictClass: Record<string, string> = {
@@ -91,8 +92,8 @@ const Cohorts: React.FC = () => {
 
   const buildCohortMutation = useMutation({
     mutationFn: () => seoAgentApi.buildCohort(),
-    onSuccess: () => {
-      toast.success('Cohort built and ready for review');
+    onSuccess: (result) => {
+      toast.success(result.message || 'Cohort built and ready for approval');
       queryClient.invalidateQueries({ queryKey: ['seo-agent-cohorts'] });
       queryClient.invalidateQueries({ queryKey: ['seo-agent-gates'] });
     },
@@ -101,18 +102,7 @@ const Cohorts: React.FC = () => {
     },
   });
 
-  const refreshSearchMutation = useMutation({
-    mutationFn: seoAgentApi.runSearchSnapshots,
-    onSuccess: () => {
-      toast.success('Search data refreshed');
-      queryClient.invalidateQueries({ queryKey: ['seo-agent-weekly-report'] });
-      queryClient.invalidateQueries({ queryKey: ['seo-agent-cohort-measurement'] });
-      queryClient.invalidateQueries({ queryKey: ['seo-workspace'] });
-    },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Could not refresh search data');
-    },
-  });
+  const searchRefresh = useSearchRefresh();
 
   const renderGate = (gate: SeoRolloutGate) => {
     const open = gate.open;
@@ -159,18 +149,17 @@ const Cohorts: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Tier A cohort and rollout gates</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          The cohort is the only set the AI may draft for. The gates decide whether the agent may
-          apply changes without a human approving each one.
-        </p>
+          <h1 className="text-2xl font-semibold text-gray-900">Pilot tests and safety limits</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            A test group is the only set of pages the AI may draft for. These checks decide when the agent may publish changes without a person approving each one.
+          </p>
       </div>
 
       {gates && (
         <div className="rounded-xl border border-gray-200 bg-white p-5">
           <div className="flex items-center gap-2">
             <Flag className="h-5 w-5 text-gray-500" />
-            <h2 className="font-semibold text-gray-900">Rollout gates</h2>
+            <h2 className="font-semibold text-gray-900">Safety checks</h2>
           </div>
 
           {gates.must_halt && (
@@ -194,25 +183,25 @@ const Cohorts: React.FC = () => {
 
       <div className="rounded-xl border border-gray-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold text-gray-900">Cohorts</h2>
+          <h2 className="font-semibold text-gray-900">Test groups</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-gray-500">Draft cohorts are not used for drafting until approved.</span>
+            <span className="text-xs text-gray-500">New test groups are not used for drafting until approved.</span>
             <button
               type="button"
               onClick={() => buildCohortMutation.mutate()}
               disabled={buildCohortMutation.isPending}
               className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-800 disabled:opacity-50"
             >
-              {buildCohortMutation.isPending ? 'Building cohort…' : 'Build cohort'}
+              {buildCohortMutation.isPending ? 'Building test group…' : 'Build test group'}
             </button>
           </div>
         </div>
 
         {cohorts.length === 0 ? (
           <div className="mt-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 p-4 text-sm text-gray-600">
-            <p className="font-medium text-gray-700">No cohort has been built yet.</p>
+            <p className="font-medium text-gray-700">No test group has been built yet.</p>
             <p className="mt-1">
-              A cohort is the group of pages the AI may work on. Build one from the latest search
+              A test group is the set of pages the AI may work on. Build one from the latest search
               opportunity data, then review and approve it before drafting starts.
             </p>
             <button
@@ -221,7 +210,7 @@ const Cohorts: React.FC = () => {
               disabled={buildCohortMutation.isPending}
               className="mt-3 rounded-lg bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
             >
-              {buildCohortMutation.isPending ? 'Building cohort…' : 'Build cohort'}
+              {buildCohortMutation.isPending ? 'Building test group…' : 'Build test group'}
             </button>
           </div>
         ) : (
@@ -300,11 +289,11 @@ const Cohorts: React.FC = () => {
             )}
             <button
               type="button"
-              onClick={() => refreshSearchMutation.mutate()}
-              disabled={refreshSearchMutation.isPending}
+              onClick={() => searchRefresh.start()}
+              disabled={searchRefresh.isPending}
               className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
             >
-              {refreshSearchMutation.isPending ? 'Refreshing search data…' : 'Refresh search data'}
+              {searchRefresh.isPending ? 'Refreshing search data…' : 'Refresh search data'}
             </button>
           </div>
         </div>
